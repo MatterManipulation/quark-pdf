@@ -1,0 +1,13 @@
+/* The person's comments take the theme's accent, agents' the third hue: who
+   said what reads at a glance, on the page and in the sidebar. */
+.pdf-doc,
+.pdf-held,
+.pdf-side,
+.pdf-library {
+  --pdf-person: var(--matter-accent);
+  --pdf-agent: var(--matter-hue-3);
+  --pdf-paper-shadow:
+    0 0 0 1px color-mix(in srgb, var(--matter-shadow-color) 10%, transparent),
+    0 1px 3px color-mix(in srgb, var(--matter-shadow-color) 18%, transparent),
+    0 14px 36px -12px color-mix(in srgb, var(--matter-shadow-color) 40%, transparent);
+}

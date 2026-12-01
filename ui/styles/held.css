@@ -1,0 +1,40 @@
+/* A document held in another quark: its pages at the holder's width, under a
+   quiet row of its version and whether an agent has it, where Matter's frame
+   doesn't say it. */
+.pdf-held {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.pdf-held-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px 4px 12px;
+  border-bottom: 1px solid var(--matter-border-subtle);
+  color: var(--matter-text-muted);
+  font-size: 12px;
+}
+.pdf-held-version {
+  font-variant-numeric: tabular-nums;
+}
+/* The way to PDF's window ends the row, wherever its state leaves it. */
+.pdf-held-head > :last-child {
+  margin-inline-start: auto;
+}
+.pdf-held-head .pdf-with-agent {
+  padding-block: 2px;
+}
+.pdf-held-problem {
+  margin: 0;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--matter-border-subtle);
+  color: var(--matter-warn);
+  font-size: 12px;
+}
+/* A preview is a look in a box Matter caps: its pages scroll within it. */
+.pdf-held[data-place="preview"] .pdf-held-desk {
+  flex: none;
+  height: 360px;
+}

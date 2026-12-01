@@ -1,0 +1,310 @@
+// @vitest-environment jsdom
+import { expect, test } from "vitest";
+import { changedPages } from "../src/diff.js";
+import {
+  cutThread,
+  documentsListed,
+  feedbackOf,
+  handOffMessage,
+  summaryOf,
+} from "../src/feedback.js";
+import type { Comment, PdfDocument } from "../src/model.js";
+import { outlineOf } from "../src/outline.js";
+import { findQuote, mergeLines, type TextRun, textIn } from "../src/quotes.js";
+import { pagesIn } from "../src/ranges.js";
+import { repairText } from "../src/text.js";
+import { gutterFor, SIDEBAR_LEAST, SIDEBAR_MOST, sidebarWidth } from "../ui/layout.js";
+import { quoteOf } from "../ui/marks.js";
+import { views } from "../ui/views.js";
+import { manyComments } from "./large.js";
+
+test("a narrow window gives its pages more of its width, and a wide one keeps the full sidebar", () => {
+  // Half of a laptop's screen, beside a conversation.
+  expect(sidebarWidth(590)).toBeLessThan(SIDEBAR_MOST);
+  expect(590 - sidebarWidth(590)).toBeGreaterThanOrEqual(360);
+  expect(sidebarWidth(1180)).toBe(SIDEBAR_MOST);
+  expect(sidebarWidth(320)).toBe(SIDEBAR_LEAST);
+  // Growing the window never shrinks the sidebar.
+  for (let width = 300; width < 1400; width += 10)
+    expect(sidebarWidth(width + 10)).toBeGreaterThanOrEqual(sidebarWidth(width));
+  expect(gutterFor(360)).toBeLessThan(gutterFor(900));
+});
+
+test("a changed page is marked alone, and an inserted one doesn't mark every page after it", () => {
+  expect(changedPages(["a", "b", "c"], ["a", "b", "c"])).toEqual([]);
+  expect(changedPages(["a", "b", "c"], ["a", "B", "c"])).toEqual([2]);
+  expect(changedPages(["a", "b", "c"], ["a", "new", "b", "c"])).toEqual([2]);
+  expect(changedPages(["a", "b", "c"], ["a", "c"])).toEqual([]);
+  expect(changedPages([], ["a", "b"])).toEqual([1, 2]);
+  // Spacing alone is no change.
+  expect(changedPages(["one  two\nthree"], ["one two three"])).toEqual([]);
+});
+
+const run = (str: string, x: number, y: number, w: number): TextRun => ({
+  str,
+  box: { x, y, w, h: 0.02 },
+});
+
+test("a quote is found across runs and spaces, as one box per line", () => {
+  const runs = [
+    run("The quick ", 0.1, 0.1, 0.2),
+    run("brown fox", 0.3, 0.1, 0.2),
+    run("jumps over", 0.1, 0.14, 0.2),
+  ];
+  const match = findQuote(runs, "quick brown");
+  expect(match?.occurrences).toBe(1);
+  expect(match?.boxes).toHaveLength(1);
+  // From partway into the first run to partway into the second.
+  const [box] = match?.boxes ?? [];
+  expect(box?.x).toBeGreaterThan(0.12);
+  expect(box?.x).toBeLessThan(0.2);
+  expect((box?.x ?? 0) + (box?.w ?? 0)).toBeGreaterThan(0.38);
+  expect((box?.x ?? 0) + (box?.w ?? 0)).toBeLessThan(0.48);
+  // Over two lines, two boxes; case and curly quotes don't matter.
+  expect(findQuote(runs, "FOX JUMPS")?.boxes).toHaveLength(2);
+  expect(findQuote([run("it’s here", 0, 0, 0.5)], "it's here")).toBeDefined();
+  expect(findQuote(runs, "lazy dog")).toBeUndefined();
+});
+
+test("the occurrence picks which of several", () => {
+  const runs = [run("one fish two fish", 0, 0.1, 0.8)];
+  expect(findQuote(runs, "fish")?.occurrences).toBe(2);
+  expect(findQuote(runs, "fish", 2)?.boxes[0]?.x).toBeGreaterThan(0.5);
+  expect(findQuote(runs, "fish", 3)).toBeUndefined();
+});
+
+test("boxes side by side on a line merge; lines apart stay apart", () => {
+  const merged = mergeLines([
+    { x: 0.1, y: 0.1, w: 0.1, h: 0.02 },
+    { x: 0.205, y: 0.101, w: 0.1, h: 0.02 },
+    { x: 0.1, y: 0.2, w: 0.1, h: 0.02 },
+  ]);
+  expect(merged).toHaveLength(2);
+  expect(merged[0]?.w).toBeCloseTo(0.205);
+});
+
+test("a range of pages", () => {
+  expect(pagesIn("2-4, 7", 10)).toEqual([2, 3, 4, 7]);
+  expect(pagesIn("4-2", 10)).toEqual([2, 3, 4]);
+  expect(pagesIn("9-20", 10)).toEqual([9, 10]);
+  expect(pagesIn("11", 10)).toBeUndefined();
+  expect(pagesIn("two", 10)).toBeUndefined();
+});
+
+test("text a PDF's map got wrong reads right", () => {
+  expect(repairText("estimated at \u008096,000")).toBe("estimated at €96,000");
+  expect(repairText("the \uf001rst week")).toBe("the first week");
+  expect(repairText("the ﬁrst ﬂoor")).toBe("the first floor");
+  expect(findQuote([run("cost \u008096,000", 0, 0, 0.5)], "€96,000")).toBeDefined();
+});
+
+test("an area gives the text inside it, a line at a time", () => {
+  const runs = [
+    run("Quarterly ", 0.1, 0.1, 0.15),
+    run("report", 0.25, 0.1, 0.1),
+    run("Revenue", 0.1, 0.14, 0.1),
+    // Placed apart with no space between: still two words.
+    run("grew", 0.205, 0.14, 0.06),
+    // Mostly outside the area: left out.
+    run("Half in", 0.5, 0.14, 0.4),
+    run("Far below", 0.1, 0.5, 0.2),
+  ];
+  expect(textIn(runs, { x: 0.05, y: 0.05, w: 0.55, h: 0.15 })).toBe(
+    "Quarterly report\nRevenue grew",
+  );
+  expect(textIn(runs, { x: 0.6, y: 0.6, w: 0.2, h: 0.2 })).toBe("");
+});
+
+const documentNamed = (title: string): PdfDocument => ({
+  id: "d1",
+  title,
+  following: true,
+  at: "2026-10-15T10:00:00.000Z",
+  versions: [],
+  seen: 0,
+  handoff: { at: "2026-10-15T10:00:00.000Z" },
+});
+const openThread = (id: string): Comment => ({
+  id,
+  document: "d1",
+  version: 1,
+  anchor: { kind: "version" },
+  body: "?",
+  author: "person",
+  at: "2026-10-15T10:00:00.000Z",
+  status: "open",
+  replies: [],
+});
+
+test("a hand-off's first line is the person's to read; the rest tells the agent which document and what ends it", () => {
+  const told = handOffMessage(documentNamed("Q3 Report"), [openThread("a"), openThread("b")]);
+  const [line, ...rest] = told.split("\n");
+  expect(line).toBe("Q3 Report was handed over for revision: 2 open threads.");
+  expect(rest.join("\n")).toContain('matter_pdf_feedback({document: "d1"})');
+  expect(rest.join("\n")).toContain("matter_pdf_publish");
+  expect(told.length).toBeLessThanOrEqual(1000);
+});
+
+test("an outline gives each page's first line and how long it is", () => {
+  const outline = outlineOf([
+    "  Quarterly report\nRevenue grew.",
+    "",
+    `Outlook ${"x".repeat(200)}`,
+  ]);
+  expect(outline).toEqual([
+    { page: 1, starts: "Quarterly report", chars: 32 },
+    { page: 2, starts: "", chars: 0 },
+    { page: 3, starts: expect.stringMatching(/^Outlook x+…$/), chars: 208 },
+  ]);
+  expect(outline[2]?.starts.length).toBeLessThanOrEqual(81);
+});
+
+test("a document's summary keeps a long note short: the agent wrote it", () => {
+  const document = {
+    ...documentNamed("Q3 Report"),
+    versions: [
+      {
+        n: 1,
+        file: "v1.pdf",
+        at: "",
+        author: "agent" as const,
+        note: "x".repeat(1000),
+        pages: 1,
+        bytes: 1,
+        sha256: "s",
+      },
+    ],
+  };
+  const summary = summaryOf(
+    { root: "/data", followsChecked: true as const, documents: [document], comments: [] },
+    document,
+  );
+  expect(summary.latest?.note?.length).toBeLessThanOrEqual(201);
+  expect(summary.latest?.note).toMatch(/…$/);
+});
+
+test("an outline skips the running header or footer a page's text starts with", () => {
+  const footer = (n: number) => `${n} / 3The Report · Q3`;
+  const outline = outlineOf(["Intro\nWhy", `${footer(2)}\nMethods\nHow`, `${footer(3)}\nResults`]);
+  expect(outline.map((page) => page.starts)).toEqual(["Intro", "Methods", "Results"]);
+  // A page with nothing but lines found on most pages starts with its first.
+  expect(
+    outlineOf(["Part 1\nSame", "Part 2\nSame", "Part 3\nSame"]).map((page) => page.starts),
+  ).toEqual(["Part 1", "Part 2", "Part 3"]);
+});
+
+test("a document's window goes back to the library from Matter's header", () => {
+  expect(views.review).toMatchObject({ parent: "library" });
+});
+
+test("the documents an agent lists are the newest that fit, then go on from where they stopped", () => {
+  const documents = Array.from({ length: 5 }, (_, n) => ({
+    ...documentNamed(`Report ${n}`),
+    id: `d${n}`,
+  }));
+  const library = { root: "/data", followsChecked: true as const, documents, comments: [] };
+  const one = JSON.stringify(summaryOf(library, documents[0] as PdfDocument)).length;
+  // Room for two and a half summaries, with the answer's envelope.
+  const room = one * 2.5 + 60;
+  const listed = documentsListed(library, { room });
+  expect(listed?.documents.map((each) => each.id)).toEqual(["d0", "d1"]);
+  expect(listed).toMatchObject({ continueFrom: "d2", more: 3 });
+  expect(documentsListed(library, { room, from: "d2" })).toMatchObject({
+    documents: [{ id: "d2" }, { id: "d3" }],
+    continueFrom: "d4",
+    more: 1,
+  });
+  expect(documentsListed(library, { room, from: "gone" })).toBeUndefined();
+  expect(documentsListed(library, { room: one * 10 })).toEqual({
+    documents: documents.map((each) => summaryOf(library, each)),
+  });
+});
+
+test("the documents listed fit their room in UTF-8 bytes, answer and all", () => {
+  const titled = (n: number): PdfDocument => ({
+    ...documentNamed("報告書".repeat(66)),
+    id: `d${n}`,
+    versions: [
+      {
+        n: 1,
+        file: "v1.pdf",
+        at: "",
+        author: "agent" as const,
+        note: "改訂".repeat(100),
+        pages: 1,
+        bytes: 1,
+        sha256: "s",
+      },
+    ],
+  });
+  const library = {
+    root: "/data",
+    followsChecked: true as const,
+    documents: Array.from({ length: 90 }, (_, n) => titled(n)),
+    comments: [],
+  };
+  const room = 20_000;
+  const listed = documentsListed(library, { room });
+  expect(new TextEncoder().encode(JSON.stringify(listed)).length).toBeLessThanOrEqual(room);
+  expect(listed?.more).toBe(90 - (listed?.documents.length ?? 0));
+  expect(listed?.documents.length).toBeGreaterThan(0);
+});
+
+test("a thread too large to send keeps its newest replies, then cuts the text under its area", () => {
+  const room = 60_000;
+  const reply = (n: number) => ({ by: "agent", body: `${n} ${"y".repeat(7_990)}`, at: "" });
+  const thread = {
+    id: "t1",
+    version: 1,
+    page: 1,
+    on: "area" as const,
+    text: "word ".repeat(30_000),
+    body: "Too dense",
+    by: "person",
+    at: "",
+    status: "open" as const,
+    replies: Array.from({ length: 20 }, (_, n) => reply(n)),
+  };
+  const fits = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).length < room;
+  const fewer = cutThread({ ...thread, text: "Revenue" }, room);
+  expect(fits(fewer)).toBe(true);
+  expect(fewer.replies.at(-1)).toEqual(reply(19));
+  expect(fewer.cut).toBe(
+    `Too large to send whole: its first ${20 - fewer.replies.length} of 20 replies are left out.`,
+  );
+  const bare = cutThread(thread, room);
+  expect(fits(bare)).toBe(true);
+  expect(bare.replies).toEqual([]);
+  expect(bare.text?.length).toBeGreaterThan(40_000);
+  expect(bare.cut).toBe(
+    `Too large to send whole: its 20 replies are left out, and the text under its area is cut to ${bare.text?.length.toLocaleString("en")} of 150,000 characters.`,
+  );
+});
+
+test("feedback goes on from a thread of the document's, and from no other", () => {
+  const library = manyComments(3);
+  const [document] = library.documents;
+  if (!document) throw new Error("No document");
+  const page = (from?: string) =>
+    feedbackOf(library, document, {
+      include: "open",
+      ...(from ? { from } : {}),
+      since: undefined,
+      room: 60_000,
+    });
+  expect(page("c0002")?.threads.map((thread) => thread.id)).toEqual(["c0002", "c0003"]);
+  expect(page("elsewhere")).toBeUndefined();
+});
+
+test("a quote across a line end keeps the words either side apart", () => {
+  // pdf.js's text layer: a span per run, a <br> where its line ends.
+  const layer = document.createElement("div");
+  layer.innerHTML =
+    '<span>the north field are</span><br role="presentation"><span>let. Members agreed</span>';
+  document.body.append(layer);
+  const range = document.createRange();
+  range.setStart(layer.firstChild?.firstChild as Node, 10);
+  range.setEnd(layer.lastChild?.firstChild as Node, 4);
+  expect(quoteOf(range)).toBe("field are let.");
+  layer.remove();
+});

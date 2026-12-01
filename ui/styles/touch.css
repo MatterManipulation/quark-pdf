@@ -1,0 +1,51 @@
+/* Under a finger, as Matter's own frame (`pointer: coarse`): nothing that
+   hover reveals is live out of sight, and every control is a 40 px target.
+   Where growing a control would change how it looks, its hit area grows
+   instead, past its edges or into a transparent border. */
+@media (pointer: coarse) {
+  .pdf-library .pdf-card-remove[data-icon-only],
+  .pdf-thread-tools {
+    opacity: 1;
+  }
+  .pdf-mark-tool .pdf-mark-button {
+    min-width: 40px;
+  }
+  .pdf-zoom-level {
+    min-height: 40px;
+  }
+  /* A version's chip keeps its pill inside a 40 px high target; its width
+     stays the row's at a phone's width, where Hand to agent needs the rest. */
+  .pdf-version-chip:is(*, :hover, [aria-selected="true"]) {
+    border: solid transparent;
+    border-width: 10px 1px;
+    background-clip: padding-box;
+  }
+  .pdf-version-chip[data-unseen]::after {
+    top: 12px;
+    right: 3px;
+  }
+  /* "Page 1" and the followed file's line are words in a row: their target
+     grows into the room around them, and the row keeps its height. */
+  .pdf-thread-where {
+    min-height: 40px;
+    margin-block: -9px;
+  }
+  .pdf-follow-file {
+    min-height: 40px;
+    margin-block: -13px;
+  }
+  /* A quote's pin, in the margin, takes a finger up and down to 40 px, never
+     sideways, where the pin beside it is: only into half the room to the
+     nearest pin in its column (`--pdf-gap`, of the page's height), so no two
+     targets meet, one scaled as picked included. An area's pin sits on the
+     page's text and stays its size, its thread a 40 px row in the sidebar. */
+  .pdf-marks {
+    container-type: size;
+  }
+  .pdf-marks .pdf-pin[data-on="text"]::before {
+    --pdf-reach: max(0px, min(11px, var(--pdf-gap, 1) * 45cqh - 9px));
+    content: "";
+    position: absolute;
+    inset: calc(-1 * var(--pdf-reach)) 0;
+  }
+}

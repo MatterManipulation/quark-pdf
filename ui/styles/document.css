@@ -1,0 +1,448 @@
+/* The document: its toolbar, its pages and the text over them. */
+.pdf-frame {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.pdf-frame-body {
+  flex: 1;
+  min-height: 0;
+}
+/* Its own stack: what is raised over a page (marks, pins, the composer, the
+   selection's button) rises over the pages alone, and stays under the
+   sidebar where a narrow window lays the sidebar over them. */
+.pdf-doc {
+  container: pdf-doc / inline-size;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  isolation: isolate;
+}
+/* The hand-off stays named on one row; marking labels give way first. */
+.pdf-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 6px 8px;
+  padding: 7px 12px;
+  border-bottom: 1px solid var(--matter-border-subtle);
+}
+.pdf-toolbar > * {
+  flex-shrink: 0;
+}
+/* How a page is marked: one quiet switch of two, the one in use lifted. */
+.pdf-mark-tool {
+  display: flex;
+  gap: 2px;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 2px;
+  border: 0;
+  border-radius: calc(var(--matter-radius-small) + 2px);
+  background: color-mix(in srgb, var(--matter-text) 6%, transparent);
+}
+.pdf-mark-tool .pdf-mark-button[data-variant] {
+  border-color: transparent;
+}
+.pdf-mark-tool .pdf-mark-button[data-variant][data-active] {
+  background: var(--matter-raised);
+  color: var(--matter-text-strong);
+  box-shadow:
+    inset 0 0 0 1px var(--matter-border-subtle),
+    0 1px 3px color-mix(in srgb, var(--matter-shadow-color) 45%, transparent);
+}
+.pdf-mark-tool .pdf-mark-button[data-active] svg {
+  color: var(--matter-accent);
+}
+.pdf-toolbar-space {
+  flex: 1;
+}
+/* Hand to agent names whom it tells: a long name is cut, never wrapped,
+   and whose agent it is stays. Its agent gone, that is said beside it. */
+.pdf-toolbar > .pdf-hand {
+  flex-shrink: 1;
+  min-width: 0;
+  max-width: 300px;
+}
+/* Matter's own name is short: it holds, and a gone agent's name gives way. */
+.pdf-toolbar > .pdf-hand[data-to="matter"] {
+  flex-shrink: 0;
+}
+.pdf-toolbar > .pdf-agent-gone {
+  container: pdf-gone / inline-size;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 1 220px;
+  min-width: 6px;
+  max-width: 220px;
+  overflow: hidden;
+  color: var(--matter-danger);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+.pdf-gone-label {
+  display: inline-flex;
+  min-width: 0;
+}
+/* Keep enough room for a name fragment and the whole status, else a word
+   says it, and with no room for that the dot carries it; the tooltip and
+   accessible name keep the full words. It takes only the room the row has
+   left, so whom Hand to agent names is never cut for it. */
+.pdf-gone-short {
+  display: none;
+}
+@container pdf-gone (width < 12ch) {
+  .pdf-gone-label {
+    display: none;
+  }
+  .pdf-gone-short {
+    display: inline;
+  }
+}
+@container pdf-gone (width < 6.5ch) {
+  .pdf-gone-short {
+    display: none;
+  }
+}
+
+.pdf-hand-words {
+  display: inline-flex;
+  min-width: 0;
+  white-space: nowrap;
+}
+/* Its parts sit in the row they are in, so only the name gives way. */
+.pdf-agent {
+  display: contents;
+}
+.pdf-agent-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pdf-hand-verb,
+.pdf-agent-rest,
+.pdf-gone-word {
+  flex-shrink: 0;
+  /* The space beside the name, which a flex item would drop. */
+  white-space: pre;
+}
+/* Below 600 px of document space, marking becomes two named icon buttons.
+   Zoom and Hand to agent stay in view; the version strip scrolls. */
+@container pdf-doc (width < 600px) {
+  .pdf-toolbar {
+    column-gap: 4px;
+    padding: 6px 8px;
+  }
+  .pdf-mark-button[data-size] {
+    gap: 0;
+    padding-inline: 6px;
+  }
+  .pdf-mark-label {
+    display: none;
+  }
+  .pdf-toolbar .pdf-hand[data-size] {
+    padding-inline: 7px;
+  }
+  /* Its icon replaces the verb, leaving room for whom it names. */
+  .pdf-hand-verb {
+    display: none;
+  }
+  /* Beside Matter's own, an agent outside Matter keeps that it is outside
+     and gives the rest to its label, and the offer of Matter its icon. */
+  .pdf-hand .pdf-agent[data-kind="outside"] .pdf-agent-name,
+  .pdf-hand .pdf-agent-tail,
+  .pdf-hand[data-beside] svg {
+    display: none;
+  }
+  .pdf-zoom-level {
+    min-width: 38px;
+  }
+  .pdf-with-agent {
+    padding: 6px 8px;
+  }
+}
+/* When versions run out of room, their chips scroll, and fade
+   into an edge they go on past, slid into sight by the strip's own scroll (a
+   strip that fits has no timeline, and neither fade shows). */
+.pdf-versions {
+  display: flex;
+  flex-shrink: 1;
+  gap: 2px;
+  /* One chip stays in view however narrow: Hand to's name is cut first. */
+  min-width: 34px;
+  max-width: 45%;
+  overflow-x: auto;
+  scrollbar-width: none;
+  mask-image:
+    linear-gradient(to right, transparent, #000 16px),
+    linear-gradient(to left, transparent, #000 16px);
+  mask-size: calc(100% + 16px) 100%;
+  mask-repeat: no-repeat;
+  mask-position:
+    -16px 0,
+    0 0;
+  mask-composite: intersect;
+  animation: pdf-versions-edges linear both;
+  animation-timeline: scroll(self inline);
+}
+@keyframes pdf-versions-edges {
+  0% {
+    mask-position:
+      -16px 0,
+      -16px 0;
+  }
+  4% {
+    mask-position:
+      0 0,
+      -16px 0;
+  }
+  96% {
+    mask-position:
+      0 0,
+      -16px 0;
+  }
+  100% {
+    mask-position:
+      0 0,
+      0 0;
+  }
+}
+.pdf-version-chip {
+  position: relative;
+  flex-shrink: 0;
+  padding: 3px 9px;
+  border: 0;
+  border-radius: var(--matter-radius-pill);
+  background: transparent;
+  color: var(--matter-text-secondary);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition:
+    background var(--matter-motion-quick) var(--matter-ease-out),
+    color var(--matter-motion-quick) var(--matter-ease-out);
+}
+.pdf-version-chip:hover {
+  background: color-mix(in srgb, var(--matter-text) 7%, transparent);
+  color: var(--matter-text);
+}
+.pdf-version-chip[aria-selected="true"] {
+  background: color-mix(in srgb, var(--matter-accent) 16%, transparent);
+  color: var(--matter-accent);
+}
+.pdf-version-chip[data-unseen]::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--matter-accent);
+  box-shadow: 0 0 0 2px var(--matter-raised);
+}
+.pdf-zoom {
+  display: inline-flex;
+  align-items: center;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.pdf-zoom-level {
+  min-width: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--matter-text-secondary);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.pdf-zoom-level:hover {
+  color: var(--matter-text);
+}
+.pdf-with-agent {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 11px 4px 9px;
+  border-radius: var(--matter-radius-pill);
+  background: color-mix(in srgb, var(--matter-text) 6%, transparent);
+  color: var(--matter-text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.pdf-problem {
+  margin: 8px 12px 0;
+}
+
+.pdf-desk {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  background: color-mix(in srgb, var(--matter-text) 5%, transparent);
+}
+.pdf-desk > .pdf-desk-state {
+  height: 100%;
+}
+/* --pdf-gutter is set where the pages' scale is worked out, which counts it. */
+.pdf-pages {
+  display: grid;
+  grid-template-columns: auto;
+  justify-content: center;
+  justify-items: center;
+  gap: 32px var(--pdf-gutter, 28px);
+  padding: var(--pdf-gutter, 28px) var(--pdf-gutter, 28px) 72px;
+}
+.pdf-pages[data-compare] {
+  grid-template-columns: auto auto;
+}
+.pdf-column-label {
+  margin-bottom: -18px;
+  color: var(--matter-text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+}
+.pdf-column-label[data-current] {
+  color: var(--matter-accent);
+}
+/* Why the version before couldn't be drawn, in place of its pages. */
+.pdf-column-problem {
+  color: var(--matter-danger);
+  font-weight: 400;
+}
+
+/* A page is paper: the PDF draws itself white over this, so a page not yet
+   drawn is a quiet shape, not a flash of colour. */
+.pdf-page {
+  --scale-round-x: 1px;
+  --scale-round-y: 1px;
+  position: relative;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--matter-text) 4%, var(--matter-window));
+  box-shadow: var(--pdf-paper-shadow);
+}
+.pdf-page::after {
+  content: attr(data-page);
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  padding-top: 8px;
+  color: var(--matter-text-faint);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  pointer-events: none;
+}
+.pdf-page[data-active] {
+  z-index: 4;
+}
+/* What changed since the version before: a mark in the margin beside the page. */
+.pdf-page[data-changed]::before {
+  content: "";
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  left: -13px;
+  width: 3px;
+  border-radius: 3px;
+  background: var(--matter-accent);
+}
+.pdf-page[data-side="before"] {
+  opacity: 0.86;
+}
+.pdf-no-page {
+  align-self: stretch;
+  width: 100%;
+  min-height: 80px;
+  border: 1px dashed var(--matter-border);
+  border-radius: 2px;
+}
+.pdf-drawing,
+.pdf-drawing canvas,
+.pdf-text {
+  position: absolute;
+  inset: 0;
+}
+.pdf-drawing canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+}
+.pdf-page:not([data-selectable]) .pdf-text {
+  pointer-events: none;
+  user-select: none;
+}
+
+/* pdf.js's text layer: the page's text, transparent, over its drawing, so it
+   selects where it shows. */
+.textLayer {
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+  --min-font-size-inv: calc(1 / var(--min-font-size));
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  opacity: 1;
+  line-height: 1;
+  text-align: initial;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  transform-origin: 0 0;
+  z-index: 0;
+}
+.textLayer span,
+.textLayer br {
+  position: absolute;
+  color: transparent;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+  user-select: text;
+}
+.textLayer > :not(.markedContent),
+.textLayer .markedContent span:not(.markedContent) {
+  --font-height: 0;
+  --scale-x: 1;
+  --rotate: 0deg;
+  z-index: 1;
+  font-size: calc(var(--text-scale-factor) * var(--font-height));
+  transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+}
+.textLayer .markedContent {
+  display: contents;
+}
+.textLayer span[role="img"] {
+  cursor: default;
+  user-select: none;
+}
+.textLayer ::selection {
+  background: color-mix(in srgb, var(--matter-accent) 34%, transparent);
+  color: transparent;
+}
+.textLayer br::selection {
+  background: transparent;
+}
+.textLayer .endOfContent {
+  display: block;
+  position: absolute;
+  inset: 100% 0 0;
+  z-index: 0;
+  cursor: default;
+  user-select: none;
+}
+.textLayer.selecting .endOfContent {
+  top: 0;
+}

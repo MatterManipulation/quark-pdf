@@ -1,0 +1,258 @@
+/* The library: its heading, the shelf of documents, which scrolls, and at
+   its foot what couldn't be done, in view and over no card. */
+.pdf-library {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.pdf-library-head {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 12px 16px 0;
+}
+/* A shelf: every cover the same height, each as wide as its first page's
+ * shape, so a landscape one is wider and nothing is cropped. */
+.pdf-cards {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  align-items: flex-start;
+  min-height: 0;
+  overflow-y: auto;
+  container-type: inline-size;
+  gap: 26px 22px;
+  margin: 0;
+  padding: 16px 24px 32px;
+  list-style: none;
+}
+.pdf-card {
+  --pdf-cover-height: clamp(170px, 26cqi, 280px);
+  position: relative;
+  flex: none;
+  width: calc(var(--pdf-cover-height) * var(--pdf-shape, 0.773));
+}
+.pdf-card-open {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.pdf-thumb {
+  display: block;
+  height: var(--pdf-cover-height);
+  margin-bottom: 6px;
+}
+.pdf-paper {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--matter-text) 6%, var(--matter-window));
+  box-shadow: var(--pdf-paper-shadow);
+  transition:
+    transform var(--matter-motion-quick) var(--matter-ease-out),
+    box-shadow var(--matter-motion-quick) var(--matter-ease-out);
+}
+.pdf-card-open:hover .pdf-paper,
+.pdf-card-open:focus-visible .pdf-paper {
+  transform: translateY(-3px);
+  box-shadow:
+    var(--pdf-paper-shadow),
+    0 22px 40px -18px color-mix(in srgb, var(--matter-shadow-color) 55%, transparent);
+}
+.pdf-card-title {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--matter-text);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.pdf-card-details {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.pdf-card-meta {
+  color: var(--matter-text-secondary);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.pdf-card-problem {
+  color: var(--matter-warn);
+}
+.pdf-card-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--matter-text-secondary);
+  font-size: 10px;
+  font-weight: 600;
+  pointer-events: none;
+}
+.pdf-library .pdf-card-remove[data-icon-only] {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  background: var(--matter-raised);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--matter-shadow-color) 35%, transparent);
+  opacity: 0;
+}
+.pdf-card:hover .pdf-card-remove,
+.pdf-card-remove:focus-visible {
+  opacity: 1;
+}
+.pdf-library .pdf-card-remove[data-icon-only]:hover:not(:disabled, [aria-disabled="true"]) {
+  background: var(--matter-raised);
+  color: var(--matter-danger);
+}
+.pdf-library > .pdf-problem {
+  flex: none;
+  margin: 0 16px 16px;
+}
+
+.pdf-welcome {
+  display: grid;
+  place-content: safe center;
+  justify-items: center;
+  gap: 10px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 40px;
+  text-align: center;
+}
+.pdf-welcome h1 {
+  margin: 18px 0 0;
+  color: var(--matter-text-strong);
+  font-family: var(--matter-font-display);
+  font-size: 22px;
+  font-weight: 600;
+}
+.pdf-welcome p {
+  max-width: 320px;
+  margin: 0 0 10px;
+  color: var(--matter-text-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.pdf-welcome-art {
+  position: relative;
+  width: 124px;
+  height: 150px;
+}
+.pdf-sheet {
+  position: absolute;
+  inset: 0 18px 4px 0;
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  padding: 24px 16px;
+  border: 1px solid var(--matter-border);
+  border-radius: 4px;
+  background: var(--matter-raised);
+  box-shadow: var(--pdf-paper-shadow);
+  transform: rotate(-4deg);
+}
+.pdf-sheet[data-back] {
+  inset: 10px 0 -4px 20px;
+  background: color-mix(in srgb, var(--matter-text) 5%, var(--matter-raised));
+  transform: rotate(5deg);
+}
+.pdf-sheet i {
+  display: block;
+  height: 5px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--matter-text) 14%, transparent);
+}
+.pdf-sheet i:nth-child(2) {
+  width: 78%;
+}
+.pdf-sheet i:nth-child(4) {
+  width: 56%;
+}
+.pdf-sheet i[data-marked] {
+  background: color-mix(in srgb, var(--matter-accent) 50%, transparent);
+}
+.pdf-sheet b {
+  position: absolute;
+  top: 52px;
+  right: -9px;
+  width: 18px;
+  height: 18px;
+  border-radius: 9px 9px 9px 3px;
+  background: var(--matter-accent);
+  box-shadow: 0 3px 8px color-mix(in srgb, var(--matter-shadow-color) 45%, transparent);
+}
+.pdf-drop-veil {
+  position: absolute;
+  inset: 10px;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  border: 2px dashed var(--matter-accent);
+  border-radius: var(--matter-radius);
+  background: color-mix(in srgb, var(--matter-accent) 9%, transparent);
+  color: var(--matter-accent);
+  font-size: 14px;
+  font-weight: 600;
+  pointer-events: none;
+  backdrop-filter: blur(2px);
+}
+
+@keyframes pdf-pop {
+  from {
+    opacity: 0;
+    scale: 0.94;
+  }
+}
+
+/* One scroll holds a shelf for each computer, under its name (`OnEach`),
+   lined up with the cards. */
+.pdf-computers {
+  --matter-computer-inset: 24px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-bottom: 24px;
+}
+.pdf-computers .pdf-cards {
+  flex: none;
+  overflow: visible;
+  padding-bottom: 12px;
+}
+/* Its computer away: as last read, quiet even when reached for. */
+.pdf-cards[data-away] {
+  opacity: 0.7;
+}
+.pdf-shelf-empty {
+  margin: 0;
+  padding: 12px 24px;
+  color: var(--matter-text-secondary);
+  font-size: 12.5px;
+}
+/* Why a card's Remove failed, under the card it was asked of. */
+.pdf-card-problem-notice {
+  margin-top: 6px;
+}
+/* Away from the window's computer the veil says a drop isn't taken: no
+   invitation's colour. */
+.pdf-drop-veil[data-refused] {
+  padding: 16px;
+  border-color: var(--matter-border);
+  background: color-mix(in srgb, var(--matter-window) 80%, transparent);
+  color: var(--matter-text-secondary);
+  text-align: center;
+}

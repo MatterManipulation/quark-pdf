@@ -1,0 +1,25 @@
+{
+  "id": "pdf",
+  "title": "PDF",
+  "version": "0.9.0",
+  "kit": "2026.11.30.14",
+  "description": "Comment on PDFs and have an agent make the next version.",
+  "window": {
+    "width": 1180,
+    "height": 820
+  },
+  "guides": [
+    {
+      "title": "Start a document",
+      "body": "Drop a PDF anywhere on the window, in the library or on an open document, or ask an agent to open one: it opens as a document of its own. While it follows its file, each save of it as a whole PDF that differs from the latest becomes the next version. While an agent has it, you see its changes only when it's done; **Stop waiting** takes it back, and a draft it saved then becomes the next version."
+    },
+    {
+      "title": "Say what to change",
+      "body": "Select text and choose **Comment**, or choose **Draw a box** and drag over a figure. Add a comment on the whole version at the bottom of the sidebar. Add an open comment before handing it over."
+    },
+    {
+      "title": "Work with an agent",
+      "body": "**Hand to** tells the agent that made the latest version, in its own conversation, or Matter's agent for a PDF you added. An agent outside Matter reads your comments only if it asks again, so Matter's agent is offered beside it; one that is gone is said, and Matter's agent offered instead. The agent reads your comments with a picture of what you marked, makes the next version and replies to each; when nothing needs changing, it replies and hands it back. Changed pages are marked, and **Compare** shows the version before beside it, where a change that isn't text shows too."
+    }
+  ]
+}

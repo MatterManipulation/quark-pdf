@@ -1,0 +1,339 @@
+/* The sidebar: versions, threads and what an agent is doing. */
+.pdf-side {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  font-size: 12px;
+}
+.pdf-version-card {
+  display: grid;
+  gap: 8px;
+  padding: 16px 16px 14px;
+  border-bottom: 1px solid var(--matter-border-subtle);
+}
+.pdf-version-line {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+.pdf-version-by {
+  overflow: hidden;
+  color: var(--matter-text);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pdf-version-by[data-author="agent"] {
+  color: var(--pdf-agent);
+}
+.pdf-faint {
+  color: var(--matter-text-faint);
+  white-space: nowrap;
+}
+.pdf-version-note {
+  margin: 0;
+  color: var(--matter-text);
+  font-size: 12.5px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.pdf-changed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+}
+.pdf-changed > .pdf-faint {
+  margin-right: 2px;
+}
+.pdf-page-chip {
+  min-width: 22px;
+  padding: 1px 6px;
+  border: 1px solid color-mix(in srgb, var(--matter-accent) 35%, transparent);
+  border-radius: var(--matter-radius-pill);
+  background: color-mix(in srgb, var(--matter-accent) 10%, transparent);
+  color: var(--matter-accent);
+  font: inherit;
+  font-size: 10px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.pdf-page-chip:hover {
+  background: color-mix(in srgb, var(--matter-accent) 20%, transparent);
+}
+.pdf-older {
+  justify-self: start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--matter-text-secondary);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+.pdf-older span {
+  color: var(--matter-accent);
+  font-weight: 600;
+}
+.pdf-handoff {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 10px 10px 0;
+  padding: 8px 8px 8px 11px;
+  border-radius: var(--matter-radius-small);
+  background: color-mix(in srgb, var(--matter-warn) 11%, transparent);
+  font-size: 11.5px;
+}
+.pdf-handoff[data-state="picked"] {
+  background: color-mix(in srgb, var(--matter-ok) 11%, transparent);
+}
+.pdf-handoff[data-state="gone"] {
+  background: color-mix(in srgb, var(--matter-danger) 10%, transparent);
+}
+.pdf-handoff-text {
+  flex: 1;
+  min-width: 0;
+}
+/* Its action sits under the status, so the status has the row to itself. */
+.pdf-handoff {
+  display: grid;
+  grid-template-columns: 7px minmax(0, 1fr);
+}
+.pdf-handoff > button {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+/* The sidebar's fixed parts keep their size; only the threads scroll. */
+.pdf-version-card,
+.pdf-handoff,
+.pdf-side-foot {
+  flex-shrink: 0;
+}
+.pdf-live {
+  --pdf-live: var(--matter-warn);
+  flex-shrink: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--pdf-live);
+}
+/* Handed to an agent, then picked up by one: a picked-up hand-off says
+   nothing of whether the agent is at work now, so the dot stays still. */
+.pdf-live[data-state="picked"] {
+  --pdf-live: var(--matter-ok);
+}
+.pdf-live[data-state="gone"] {
+  --pdf-live: var(--matter-danger);
+}
+.pdf-thread-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 10px 8px 16px;
+}
+.pdf-empty-threads {
+  padding: 28px 18px;
+  color: var(--matter-text-secondary);
+  line-height: 1.55;
+  text-align: center;
+}
+.pdf-empty-threads p {
+  margin: 0;
+}
+.pdf-threads {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pdf-thread {
+  display: grid;
+  gap: 7px;
+  padding: 10px 10px 10px 12px;
+  border: 1px solid transparent;
+  border-radius: var(--matter-radius-small);
+  transition:
+    background var(--matter-motion-quick) var(--matter-ease-out),
+    border-color var(--matter-motion-quick) var(--matter-ease-out),
+    box-shadow var(--matter-motion-quick) var(--matter-ease-out);
+}
+.pdf-thread:hover {
+  background: color-mix(in srgb, var(--matter-text) 4%, transparent);
+}
+.pdf-thread[data-selected] {
+  border-color: var(--matter-border);
+  background: var(--matter-raised);
+  box-shadow: 0 6px 18px -8px color-mix(in srgb, var(--matter-shadow-color) 50%, transparent);
+}
+.pdf-thread[data-resolved]:not([data-selected]) {
+  opacity: 0.6;
+}
+.pdf-thread-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 22px;
+}
+.pdf-thread-where {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--matter-text-secondary);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.pdf-thread-where:hover {
+  color: var(--matter-text);
+}
+.pdf-version-tag {
+  padding: 1px 6px;
+  border-radius: var(--matter-radius-pill);
+  background: color-mix(in srgb, var(--matter-text) 8%, transparent);
+  color: var(--matter-text-secondary);
+  font-size: 10px;
+}
+.pdf-thread-tools {
+  display: flex;
+  gap: 2px;
+  margin-left: auto;
+  opacity: 0;
+  transition: opacity var(--matter-motion-quick) var(--matter-ease-out);
+}
+.pdf-thread:hover .pdf-thread-tools,
+.pdf-thread[data-selected] .pdf-thread-tools,
+.pdf-thread-tools:focus-within {
+  opacity: 1;
+}
+.pdf-thread-tools .pdf-thread-resolve[data-icon-only]:hover:not(:disabled, [aria-disabled="true"]) {
+  color: var(--matter-ok);
+}
+.pdf-thread-body {
+  display: grid;
+  gap: 6px;
+  cursor: pointer;
+}
+.pdf-said {
+  margin: 0;
+  color: var(--matter-text);
+  font-size: 12.5px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.pdf-meta {
+  color: var(--matter-text-secondary);
+  font-size: 10.5px;
+}
+.pdf-meta [data-author] {
+  font-weight: 600;
+}
+.pdf-meta [data-author="agent"] {
+  color: var(--pdf-agent);
+}
+.pdf-replies {
+  display: grid;
+  gap: 9px;
+  margin: 2px 0 0 1px;
+  padding: 0 0 0 11px;
+  border-left: 2px solid var(--matter-border-subtle);
+  list-style: none;
+}
+.pdf-replies li {
+  display: grid;
+  gap: 3px;
+}
+.pdf-resolved {
+  margin-top: 14px;
+}
+.pdf-resolved-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 4px 4px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: var(--matter-radius-small);
+  background: none;
+  color: var(--matter-text-secondary);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.pdf-resolved-toggle:hover {
+  color: var(--matter-text);
+}
+.pdf-side-foot {
+  display: grid;
+  gap: 10px;
+  padding: 10px 12px 12px;
+  border-top: 1px solid var(--matter-border-subtle);
+}
+/* Beside a conversation the file's name takes a row of its own rather than
+   shrinking to a letter. */
+.pdf-follow {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+  color: var(--matter-text-secondary);
+  font-size: 11px;
+}
+.pdf-follow-file {
+  display: inline-flex;
+  flex: 1 1 9em;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.pdf-follow-file span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pdf-follow-file:hover {
+  color: var(--matter-text);
+}
+.pdf-follow-problem {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--matter-warn);
+  white-space: nowrap;
+}
+.pdf-follow-switch {
+  display: inline-flex;
+  flex: none;
+  margin-left: auto;
+}
+/* Away, the followed file's line is its whole path, its end in sight, to
+   select at a tap, and Copy beside it: no press opens its folder there. */
+span.pdf-follow-file {
+  cursor: auto;
+}
+.pdf-follow-path {
+  min-width: 0;
+  direction: rtl;
+  text-align: left;
+  -webkit-user-select: all;
+  user-select: all;
+}
