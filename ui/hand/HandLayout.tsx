@@ -38,6 +38,7 @@ export function HandLayout({ client, place, children }: LayoutProps<typeof views
             </>
           }
           endPanelLabel="Comments"
+          endPanelIcon="conversation"
         >
           {item}
         </SidebarLayout>

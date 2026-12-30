@@ -58,8 +58,13 @@ export function DocumentPlace(props: Props) {
   const doc = library.documents.find((each) => each.id === params.id);
   // Here, which outlasts the document its own act removes.
   const removing = useCall(pdfService.remove);
+  const { showList } = useSidebar();
+  const leave = () => {
+    showList();
+    navigate("library", {});
+  };
   const remove = async () => {
-    if ((await removing.run({ document: params.id })).ok) navigate("library", {});
+    if ((await removing.run({ document: params.id })).ok) leave();
   };
   const hand = useInHand();
   // The window's tab, its title bar and agents read it as the document it shows.
@@ -68,7 +73,7 @@ export function DocumentPlace(props: Props) {
     return (
       <ListState>
         That document is gone.{" "}
-        <Button size="sm" onClick={() => navigate("library", {})}>
+        <Button size="sm" onClick={leave}>
           All PDFs
         </Button>
       </ListState>

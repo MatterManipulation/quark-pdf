@@ -33,15 +33,6 @@ vi.mock("../ui/pdfjs.js", () => ({
   pageSizes: vi.fn(),
   thumbnail: vi.fn(() => new Promise(() => undefined)),
 }));
-/** What the document last asked of its page: whether it is bare, and what Back does then. */
-const full = vi.hoisted(() => ({ bare: false, back: () => {} }));
-// The kit's test frame is a compact page's; that a finger is on it is said here.
-vi.mock("@matter/ui", async (original) => ({
-  ...(await original<typeof import("@matter/ui")>()),
-  useInHand: () => true,
-  useFullPage: (bare: boolean, back: () => void) => void Object.assign(full, { bare, back }),
-}));
-
 let root: Root;
 let host: HTMLElement;
 let end: HTMLElement;
@@ -137,7 +128,7 @@ async function inHand(
   port.on(pdfService.setStatus, () => {});
   port.on(pdfService.handOff, () => {});
   const client = testClient({ fileUrl: (path) => `http://pdf${path}` });
-  const frame = testFrame({ compact: true });
+  const frame = testFrame({ hand: true });
   const peers = testPeers([{ name: "Here", port }], { views });
   await act(async () => root.render(peers.window(frame.wrap(place(client))).element));
   await settle();
@@ -179,14 +170,15 @@ test("a document is its pages, with no toolbar or list beside them", async () =>
 });
 
 test("a tap has the pages alone, and another or Back gives the head and the bar back", async () => {
-  await inHand(documentPlace);
+  const { frame } = await inHand(documentPlace);
+  const bare = () => document.querySelector("[data-bare]") !== null;
   await press(desk());
-  expect(full.bare).toBe(true);
+  expect(bare()).toBe(true);
   await press(desk());
-  expect(full.bare).toBe(false);
+  expect(bare()).toBe(false);
   await press(desk());
-  await act(async () => full.back());
-  expect(full.bare).toBe(false);
+  await act(async () => frame.back());
+  expect(bare()).toBe(false);
 });
 
 test("Hand over waits for a comment, and then goes from the bar", async () => {
