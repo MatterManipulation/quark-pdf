@@ -46,17 +46,13 @@ export function NoteDock({
         }}
       >
         {version !== shown && <span className="pdf-note-on">v{version}</span>}
-        <input
-          className="pdf-note"
+        <textarea
+          rows={1}
           aria-label={label}
           placeholder={label}
-          enterKeyHint="send"
           autoComplete="off"
           value={words}
           onChange={(event) => setWords(event.currentTarget.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" && !event.nativeEvent.isComposing) void send();
-          }}
         />
       </WindowDock>
     </>

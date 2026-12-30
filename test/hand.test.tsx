@@ -166,6 +166,13 @@ const write = async (field: Field, words: string) => {
   await type(field, words);
   await enter(field);
 };
+/** The comments' bar: its field, and the arrow that sends it. */
+const noteBar = () => document.querySelector('section[aria-label^="A comment on all of"]');
+const noteField = () => noteBar()?.querySelector("textarea") ?? null;
+const sendNote = async () => {
+  await press(noteBar()?.querySelector("button"));
+  await settle();
+};
 const sheet = () => document.querySelector<HTMLTextAreaElement>("[role=dialog] textarea");
 /** Fingers on the first page, whose marks are 400 by 400: jsdom lays nothing out. */
 async function draw(...touches: readonly (readonly [type: string, spot: number, id?: number])[]) {
@@ -365,11 +372,12 @@ test("the comments' bar takes one on the whole version", async () => {
   const { port } = await inHand(() => (
     <NoteDock doc={libraryOf().documents[0] as Library["documents"][number]} version={undefined} />
   ));
-  await write(document.querySelector("input"), "Shorter overall");
+  await type(noteField(), "Shorter overall");
+  await sendNote();
   expect(port.callsOf(pdfService.comment)).toEqual([
     { document: "d1", version: 1, anchor: { kind: "version" }, body: "Shorter overall" },
   ]);
-  expect(document.querySelector("input")?.value).toBe("");
+  expect(noteField()?.value).toBe("");
 });
 
 test("a note begun on a version is about that one, though another arrives", async () => {
@@ -378,12 +386,11 @@ test("a note begun on a version is about that one, though another arrives", asyn
       <DocumentPlace client={client} params={{ id: "d1" }} />
     </HandLayout>
   ));
-  const note = () => document.querySelector<HTMLInputElement>("input.pdf-note");
-  await type(note(), "Shorter overall");
+  await type(noteField(), "Shorter overall");
   await act(async () => port.set(pdfService.state, libraryOf([], 2)));
   await settle();
-  expect(note()?.value).toBe("Shorter overall");
-  await enter(note());
+  expect(noteField()?.value).toBe("Shorter overall");
+  await sendNote();
   expect(port.callsOf(pdfService.comment)).toMatchObject([{ version: 1, body: "Shorter overall" }]);
 });
 

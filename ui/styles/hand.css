@@ -195,26 +195,6 @@
   margin: 0;
   font-size: var(--matter-size-body);
 }
-.pdf-note {
-  flex: 1;
-  min-width: 0;
-  height: 100%;
-  margin-inline: -3px;
-  padding: 0 16px;
-  border: 0;
-  background: none;
-  color: var(--matter-text);
-  font: inherit;
-}
-/* The field is the pill itself, so its ring is the pill's: the kit draws it for its search alone. */
-[data-hand] :scope .pdf-note:focus-visible {
-  outline: none;
-  border-radius: var(--matter-radius-pill);
-  box-shadow: var(--matter-focus-ring);
-}
-.pdf-note::placeholder {
-  color: var(--matter-text-secondary);
-}
 [data-hand] :scope .pdf-follow-file {
   flex: none;
 }
