@@ -284,14 +284,15 @@ const selectWords = (quote: string) =>
     layout.mockRestore();
   });
 
-test("a comment begun stays about its box when words are selected for another", async () => {
+test("a comment begun is what the bar goes on with, also once words are selected", async () => {
   const { port, frame } = await inHand(documentPlace);
   await press(button("Draw a box"));
   await draw(["pointerdown", 100], ["pointermove", 200], ["pointerup", 200]);
   await type(sheet(), "A chart goes here");
   await act(async () => frame.back());
   await selectWords("One in nine");
-  expect(frame.actions().dock?.label).toBe("Comment");
+  expect(frame.actions().dock?.label).toBe("Go on with your comment");
+  expect(document.querySelector(".pdf-hand-bar")?.textContent).not.toContain("One in nine");
   await act(async () => frame.actions().dock?.onSelect());
   expect(sheet()?.value).toBe("A chart goes here");
   await enter(sheet());
@@ -300,6 +301,7 @@ test("a comment begun stays about its box when words are selected for another", 
   ]);
   // Sent, it leaves the next one its own place.
   await selectWords("One in nine");
+  expect(frame.actions().dock?.label).toBe("Comment");
   await act(async () => frame.actions().dock?.onSelect());
   await write(sheet(), "Lead with this");
   expect(port.callsOf(pdfService.comment)[1]).toMatchObject({

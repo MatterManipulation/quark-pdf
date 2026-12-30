@@ -22,7 +22,8 @@ import { EndPageContext } from "./HandLayout.js";
 
 /** A document in the hand: its pages (`children`) from edge to edge under the
  * head and the bar. The bar has the page read, the two ways to mark, and Hand
- * over; while words are selected, them and Comment. A comment is written in a
+ * over; while words are selected, them and Comment; and while a comment is
+ * begun, that one alone, to go on with. A comment is written in a
  * sheet, and the threads are the page beside. */
 export function HandDocument({
   doc,
@@ -177,19 +178,19 @@ export function HandDocument({
       {/* A press on the bar leaves the words selected that it is about. */}
       {/* biome-ignore lint/a11y/noStaticElementInteractions: it hears presses on their way to the bar's own buttons, and takes none */}
       <div className="pdf-hand-bar" onMouseDown={(event) => event.preventDefault()}>
-        {selection ? (
-          <WindowDock
-            label="Selected words"
-            lead={{ label: "Comment", icon: "conversation", onSelect: acts.comment }}
-          >
-            <span>“{selection.quote}”</span>
-          </WindowDock>
-        ) : begun ? (
+        {begun ? (
           <WindowDock
             label="Your comment"
             lead={{ label: "Go on with your comment", icon: "conversation", onSelect: acts.resume }}
           >
             <span>{begun}</span>
+          </WindowDock>
+        ) : selection ? (
+          <WindowDock
+            label="Selected words"
+            lead={{ label: "Comment", icon: "conversation", onSelect: acts.comment }}
+          >
+            <span>“{selection.quote}”</span>
           </WindowDock>
         ) : (
           <WindowDock label="Document" lead={handOver}>
