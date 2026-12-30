@@ -9,7 +9,7 @@ import {
   WindowDock,
   type WindowLead,
 } from "@matter/ui";
-import { type ReactNode, useContext } from "react";
+import { type ComponentProps, type ReactNode, useContext } from "react";
 import { createPortal } from "react-dom";
 import { agentName, handoffLine, handoffState, type PdfDocument, whom } from "../../src/model.js";
 import { Composer } from "../Composer.js";
@@ -17,6 +17,7 @@ import { BoxIcon, SelectTextIcon } from "../icons.js";
 import type { Pending } from "../PageExtra.js";
 import type { Selected } from "../selection.js";
 import { HANDOFF_WORD, type HandChoice, type Tool } from "../Toolbar.js";
+import { commentKey, useDraft } from "./drafts.js";
 import { EndPageContext } from "./HandLayout.js";
 
 /** A document in the hand: its pages (`children`) from edge to edge under the
@@ -32,6 +33,8 @@ export function HandDocument({
   onTool,
   selection,
   pending,
+  begun,
+  unkept,
   busy,
   asked,
   handing,
@@ -51,7 +54,12 @@ export function HandDocument({
   tool: Tool;
   onTool(tool: Tool): void;
   selection: Selected | undefined;
+  /** What the comment in the sheet is about, while it is written. */
   pending: Pending | undefined;
+  /** The words of one put away by Back, for the bar to go on with. */
+  begun: string | undefined;
+  /** Why the comment wasn't kept. */
+  unkept: ComponentProps<typeof Composer>["problem"];
   /** A comment is on its way. */
   busy: boolean;
   /** A thread is open: there is something to hand over. */
@@ -69,6 +77,10 @@ export function HandDocument({
     comment(): void;
     submit(body: string): Promise<boolean>;
     cancel(): void;
+    /** Puts the sheet away, and what is written in it by. */
+    leave(): void;
+    /** Goes on with the comment begun. */
+    resume(): void;
     hand(choice: HandChoice): void;
     takeBack(): void;
     goToVersion(n: number, compare?: boolean): void;
@@ -172,6 +184,13 @@ export function HandDocument({
           >
             <span>“{selection.quote}”</span>
           </WindowDock>
+        ) : begun ? (
+          <WindowDock
+            label="Your comment"
+            lead={{ label: "Go on with your comment", icon: "conversation", onSelect: acts.resume }}
+          >
+            <span>{begun}</span>
+          </WindowDock>
         ) : (
           <WindowDock label="Document" lead={handOver}>
             <span className="pdf-hand-count">
@@ -189,14 +208,13 @@ export function HandDocument({
       </div>
       {end && createPortal(threads, end)}
       {pending && (
-        <ModalBackdrop onClose={acts.cancel}>
+        <ModalBackdrop onClose={acts.leave}>
           <ModalPanel width="medium" aria-label="Comment">
-            <Composer
-              label="Comment"
-              placeholder="What should change?"
-              action="Comment"
-              quote={pending.anchor.kind === "text" ? pending.anchor.quote : undefined}
+            <CommentSheet
+              doc={doc.id}
+              pending={pending}
               busy={busy}
+              problem={unkept}
               onSubmit={acts.submit}
               onCancel={acts.cancel}
             />
@@ -204,6 +222,28 @@ export function HandDocument({
         </ModalBackdrop>
       )}
     </>
+  );
+}
+
+/** A document's one comment being written, whose words outlast the sheet. */
+function CommentSheet({
+  doc,
+  pending,
+  ...rest
+}: { doc: string; pending: Pending } & Pick<
+  ComponentProps<typeof Composer>,
+  "busy" | "problem" | "onSubmit" | "onCancel"
+>) {
+  const kept = useDraft(commentKey(doc), pending);
+  return (
+    <Composer
+      label="Comment"
+      placeholder="What should change?"
+      action="Comment"
+      quote={pending.anchor.kind === "text" ? pending.anchor.quote : undefined}
+      kept={kept}
+      {...rest}
+    />
   );
 }
 

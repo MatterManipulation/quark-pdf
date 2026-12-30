@@ -19,6 +19,8 @@ interface PagesProps {
   root: RefObject<HTMLElement | null>;
   /** Whether the current version's text can be selected. */
   selectable: boolean;
+  /** Two fingers move the pages: nothing more is drawn until they lift. */
+  paused?: boolean;
   /** Pages whose text changed since the version before. */
   changed: ReadonlySet<number>;
   /** Whether a page is being commented on or has text selected. */
@@ -36,6 +38,7 @@ export function Pages({
   gutter,
   root,
   selectable,
+  paused = false,
   changed,
   active,
   onCanvas,
@@ -75,6 +78,7 @@ export function Pages({
                   scale={scale}
                   root={root}
                   selectable={false}
+                  paused={paused}
                   data-side="before"
                   data-version={`v${before.n}`}
                 />
@@ -89,6 +93,7 @@ export function Pages({
                 scale={scale}
                 root={root}
                 selectable={selectable}
+                paused={paused}
                 data-side="current"
                 data-version={`v${current.n}`}
                 data-changed={changed.has(page) || undefined}

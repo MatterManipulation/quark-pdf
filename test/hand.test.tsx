@@ -9,11 +9,12 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { Comment, Library } from "../src/model.js";
 import { pdfService } from "../src/service.js";
 import { DocumentPlace } from "../ui/DocumentView.js";
-import { EndPageContext } from "../ui/hand/HandLayout.js";
+import { EndPageContext, HandLayout } from "../ui/hand/HandLayout.js";
 import { NoteDock } from "../ui/hand/NoteDock.js";
 import { pinchedTo, usePinch } from "../ui/hand/pinch.js";
 import { usePageRead } from "../ui/hand/reading.js";
 import { LibraryPlace } from "../ui/LibraryView.js";
+import { PageView } from "../ui/PageView.js";
 import { loadPdf, pageSizes } from "../ui/pdfjs.js";
 import { views } from "../ui/views.js";
 
@@ -68,6 +69,7 @@ afterEach(async () => {
   host.remove();
   end.remove();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 const at = "2026-12-30T00:00:00.000Z";
@@ -83,7 +85,7 @@ const comment = (over: Partial<Comment> = {}): Comment => ({
   replies: [],
   ...over,
 });
-const libraryOf = (comments: Library["comments"] = []): Library => ({
+const libraryOf = (comments: Library["comments"] = [], versions = 1): Library => ({
   root: "/data",
   followsChecked: true,
   documents: [
@@ -92,17 +94,15 @@ const libraryOf = (comments: Library["comments"] = []): Library => ({
       title: "Harbour report",
       following: false,
       at,
-      versions: [
-        {
-          n: 1,
-          file: "documents/d1/v1.pdf",
-          at,
-          author: "agent",
-          pages: 3,
-          bytes: 1,
-          sha256: "1",
-        },
-      ],
+      versions: Array.from({ length: versions }, (_, index) => ({
+        n: index + 1,
+        file: `documents/d1/v${index + 1}.pdf`,
+        at,
+        author: "agent" as const,
+        pages: 3,
+        bytes: 1,
+        sha256: String(index + 1),
+      })),
       seen: 1,
     },
   ],
@@ -149,17 +149,43 @@ const press = (element: HTMLElement | null | undefined) =>
     if (!element) throw new Error("nothing to press");
     element.click();
   });
-const write = async (field: HTMLInputElement | HTMLTextAreaElement | null, words: string) => {
-  if (!field) throw new Error("no field");
-  await act(async () => {
+type Field = HTMLInputElement | HTMLTextAreaElement | null;
+const type = (field: Field, words: string) =>
+  act(async () => {
+    if (!field) throw new Error("no field");
     Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), "value")?.set?.call(field, words);
     field.dispatchEvent(new Event("input", { bubbles: true }));
   });
+const enter = async (field: Field) => {
   await act(async () => {
-    field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    field?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
   });
   await settle();
 };
+const write = async (field: Field, words: string) => {
+  await type(field, words);
+  await enter(field);
+};
+const sheet = () => document.querySelector<HTMLTextAreaElement>("[role=dialog] textarea");
+/** Fingers on the first page, whose marks are 400 by 400: jsdom lays nothing out. */
+async function draw(...touches: readonly (readonly [type: string, spot: number, id?: number])[]) {
+  const layout = vi
+    .spyOn(Element.prototype, "getBoundingClientRect")
+    .mockReturnValue(new DOMRect(0, 0, 400, 400));
+  Element.prototype.setPointerCapture ??= () => {};
+  Element.prototype.releasePointerCapture ??= () => {};
+  const marks = host.querySelector(".pdf-marks[data-drawing]");
+  for (const [type, spot, pointerId = 1] of touches)
+    await act(async () => {
+      marks?.dispatchEvent(
+        Object.assign(
+          new MouseEvent(type, { bubbles: true, clientX: spot, clientY: spot, button: 0 }),
+          { pointerId, isPrimary: pointerId === 1 },
+        ),
+      );
+    });
+  layout.mockRestore();
+}
 const desk = () => host.querySelector<HTMLElement>(".pdf-desk");
 
 test("a document is its pages, with no toolbar or list beside them", async () => {
@@ -192,27 +218,10 @@ test("Hand over waits for a comment, and then goes from the bar", async () => {
 });
 
 test("a box drawn is commented on in a sheet, and the finger then scrolls again", async () => {
-  // jsdom lays nothing out: the page's marks are 400 by 400.
-  const layout = vi
-    .spyOn(Element.prototype, "getBoundingClientRect")
-    .mockReturnValue(new DOMRect(0, 0, 400, 400));
-  Element.prototype.setPointerCapture ??= () => {};
-  Element.prototype.releasePointerCapture ??= () => {};
   const { port } = await inHand(documentPlace);
   await press(button("Draw a box"));
-  const marks = host.querySelector(".pdf-marks[data-drawing]");
-  for (const [type, spot] of [
-    ["pointerdown", 100],
-    ["pointermove", 200],
-    ["pointerup", 200],
-  ] as const)
-    await act(async () => {
-      marks?.dispatchEvent(
-        new MouseEvent(type, { bubbles: true, clientX: spot, clientY: spot, button: 0 }),
-      );
-    });
-  layout.mockRestore();
-  await write(document.querySelector("[role=dialog] textarea"), "A chart goes here");
+  await draw(["pointerdown", 100], ["pointermove", 200], ["pointerup", 200]);
+  await write(sheet(), "A chart goes here");
   expect(port.callsOf(pdfService.comment)).toMatchObject([
     {
       document: "d1",
@@ -221,8 +230,72 @@ test("a box drawn is commented on in a sheet, and the finger then scrolls again"
       body: "A chart goes here",
     },
   ]);
-  expect(document.querySelector("[role=dialog] textarea")).toBeNull();
+  expect(sheet()).toBeNull();
   expect(button("Select text")?.getAttribute("aria-pressed")).toBe("true");
+});
+
+test("Back keeps the box drawn and the words about it, for the bar to go on with", async () => {
+  const { port, frame } = await inHand(documentPlace);
+  await press(button("Draw a box"));
+  await draw(["pointerdown", 100], ["pointermove", 200], ["pointerup", 200]);
+  await type(sheet(), "A chart goes here");
+  await act(async () => frame.back());
+  expect(sheet()).toBeNull();
+  await act(async () => frame.actions().dock?.onSelect());
+  expect(sheet()?.value).toBe("A chart goes here");
+  await enter(sheet());
+  expect(port.callsOf(pdfService.comment)).toMatchObject([
+    {
+      anchor: { kind: "area", page: 1, box: { x: 0.25, y: 0.25, w: 0.25, h: 0.25 } },
+      body: "A chart goes here",
+    },
+  ]);
+});
+
+test("a second finger lets the box go: two fingers move the page", async () => {
+  await inHand(documentPlace);
+  await press(button("Draw a box"));
+  await draw(
+    ["pointerdown", 100],
+    ["pointermove", 150],
+    ["pointerdown", 300, 2],
+    ["pointermove", 200],
+    ["pointerup", 200],
+  );
+  expect(sheet()).toBeNull();
+});
+
+test("a new version is read on from the same place on the same page", async () => {
+  // jsdom lays nothing out: each page is as tall as it says, under the one before.
+  let top = 0;
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    const pages = [...host.querySelectorAll<HTMLElement>(".pdf-page")];
+    const at = pages.indexOf(this as HTMLElement);
+    const tall = (page: HTMLElement) => Number.parseFloat(page.style.height);
+    const above = pages.slice(0, Math.max(0, at)).reduce((sum, page) => sum + tall(page), 0);
+    return at < 0
+      ? new DOMRect(0, 0, 360, 700)
+      : new DOMRect(0, above - top, 360, tall(pages[at] as HTMLElement));
+  });
+  vi.mocked(pageSizes).mockResolvedValue(Array(3).fill({ width: 600, height: 600 }));
+  const { port } = await inHand(documentPlace);
+  Object.defineProperty(desk(), "scrollTop", {
+    get: () => top,
+    set: (to: number) => {
+      top = to;
+    },
+  });
+  // Halfway down the second page, each 360 tall.
+  top = 540;
+  await act(async () => {
+    desk()?.dispatchEvent(new Event("scroll"));
+    await new Promise(requestAnimationFrame);
+  });
+  vi.mocked(pageSizes).mockResolvedValue(Array(3).fill({ width: 600, height: 900 }));
+  await act(async () => port.set(pdfService.state, libraryOf([], 2)));
+  await settle();
+  // Each is 540 tall now.
+  expect(top).toBe(810);
 });
 
 test("a comment on its page is answered and resolved by words under it", async () => {
@@ -236,6 +309,58 @@ test("a comment on its page is answered and resolved by words under it", async (
   expect(port.callsOf(pdfService.setStatus)).toEqual([{ comment: "c1", status: "resolved" }]);
 });
 
+test("a reply that wasn't kept says so by its words, which stay", async () => {
+  const { port } = await inHand(documentPlace, [comment()]);
+  port.fail(pdfService.reply, {
+    code: "COMMENT_NOT_FOUND",
+    message: "That comment is gone.",
+  });
+  await press(button("Reply", end));
+  await write(end.querySelector("textarea"), "Nine");
+  expect(end.querySelector(".pdf-thread")?.textContent).toContain("That comment is gone.");
+  expect(end.querySelector("textarea")?.value).toBe("Nine");
+  await press(button("Cancel", end));
+});
+
+test("a page far from view lets go of what PDF.js keeps to draw it, and a pinch draws no more", async () => {
+  const seen: ((near: boolean) => void)[] = [];
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      constructor(hear: (entries: { isIntersecting: boolean }[]) => void) {
+        seen.push((isIntersecting) => hear([{ isIntersecting }]));
+      }
+      observe() {}
+      disconnect() {}
+    },
+  );
+  const page = { getViewport: vi.fn(() => ({ width: 1, height: 1 })), cleanup: vi.fn() };
+  const getPage = vi.fn(async () => page);
+  const draw = (paused: boolean) =>
+    act(async () =>
+      root.render(
+        <PageView
+          pdf={{ getPage } as never}
+          number={1}
+          size={{ width: 1, height: 1 }}
+          scale={1}
+          root={{ current: null }}
+          selectable
+          paused={paused}
+        />,
+      ),
+    );
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  await draw(true);
+  await act(async () => seen[0]?.(true));
+  expect(getPage).not.toHaveBeenCalled();
+  await draw(false);
+  expect(getPage).toHaveBeenCalledTimes(1);
+  expect(page.cleanup).not.toHaveBeenCalled();
+  await act(async () => seen[0]?.(false));
+  expect(page.cleanup).toHaveBeenCalledTimes(1);
+});
+
 test("the comments' bar takes one on the whole version", async () => {
   const { port } = await inHand(() => (
     <NoteDock doc={libraryOf().documents[0] as Library["documents"][number]} version={undefined} />
@@ -245,6 +370,21 @@ test("the comments' bar takes one on the whole version", async () => {
     { document: "d1", version: 1, anchor: { kind: "version" }, body: "Shorter overall" },
   ]);
   expect(document.querySelector("input")?.value).toBe("");
+});
+
+test("a note begun on a version is about that one, though another arrives", async () => {
+  const { port } = await inHand((client) => (
+    <HandLayout client={client} place={{ view: "review", params: { id: "d1" } }}>
+      <DocumentPlace client={client} params={{ id: "d1" }} />
+    </HandLayout>
+  ));
+  const note = () => document.querySelector<HTMLInputElement>("input.pdf-note");
+  await type(note(), "Shorter overall");
+  await act(async () => port.set(pdfService.state, libraryOf([], 2)));
+  await settle();
+  expect(note()?.value).toBe("Shorter overall");
+  await enter(note());
+  expect(port.callsOf(pdfService.comment)).toMatchObject([{ version: 1, body: "Shorter overall" }]);
 });
 
 test("the library is rows with Open a PDF in the bar and no button on a row", async () => {
@@ -291,6 +431,10 @@ test("the pages follow two fingers as a picture, and are laid out once they lift
   expect(zoomed).toEqual([]);
   await fingers("touchend", 0, 1);
   expect(zoomed).toEqual([2]);
+  // Fitted, there is nothing smaller to see: the pages stay as wide as the screen.
+  await fingers("touchstart", 100);
+  await fingers("touchmove", 40);
+  expect(pages?.style.transform).toMatch(/ scale\(1\)$/);
 });
 
 test("the page read is the first at the top and the last at the end, with every page in sight", async () => {

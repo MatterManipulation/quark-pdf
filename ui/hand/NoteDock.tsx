@@ -1,20 +1,23 @@
 import { useCall } from "@matter/sdk/window";
 import { ProblemNotice, WindowDock } from "@matter/ui";
-import { useState } from "react";
 import type { PdfDocument } from "../../src/model.js";
 import { pdfService } from "../../src/service.js";
+import { begunAt, useDraft } from "./drafts.js";
 
 /** The bar of a document's comments: a comment on all of a version (the
- * latest for undefined), which is about no place on a page. */
+ * latest for undefined), which is about no place on a page. Begun on one, it
+ * is about that one, whichever is shown when it is sent. */
 export function NoteDock({
   doc,
-  version = doc.versions.at(-1)?.n,
+  version: shown = doc.versions.at(-1)?.n,
 }: {
   doc: Readonly<PdfDocument>;
   version: number | undefined;
 }) {
   const commenting = useCall(pdfService.comment);
-  const [words, setWords] = useState("");
+  const key = `note/${doc.id}`;
+  const version = begunAt(key)?.version ?? shown;
+  const [words, setWords] = useDraft(key, version === undefined ? {} : { version });
   if (version === undefined) return null;
   const label = `A comment on all of v${version}`;
   const send = async () => {
@@ -42,6 +45,7 @@ export function NoteDock({
           onSelect: () => void send(),
         }}
       >
+        {version !== shown && <span className="pdf-note-on">v{version}</span>}
         <input
           className="pdf-note"
           aria-label={label}

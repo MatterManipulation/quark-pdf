@@ -218,3 +218,9 @@
 [data-hand] :scope .pdf-follow-file {
   flex: none;
 }
+/* The version a note was begun on, while another is shown. */
+.pdf-note-on {
+  flex: none;
+  padding-inline: 13px 0;
+  color: var(--matter-text-secondary);
+}

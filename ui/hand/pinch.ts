@@ -1,4 +1,11 @@
-import { type RefObject, useEffect, useEffectEvent, useLayoutEffect, useRef } from "react";
+import {
+  type RefObject,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 
 /** The closest a pinch comes, in times the width fitted. */
 const MOST = 5;
@@ -27,12 +34,14 @@ export const pinchedTo = (scale: number, by: number, fit: number): number | "fit
 
 /** Two fingers on `desk` move and zoom its pages: the drawing there follows
  * them, and once they lift, the pages are drawn sharp at that size with the
- * same place under them. Nothing is laid out or drawn while they move. */
+ * same place under them. Nothing is laid out or drawn while they move, which
+ * is what it answers. */
 export function usePinch(
   desk: RefObject<HTMLElement | null>,
   enabled: boolean,
   { scale, fit, zoom }: { scale: number; fit: number; zoom(to: number | "fit"): void },
-) {
+): boolean {
+  const [pinching, setPinching] = useState(false);
   /** Where the place under the fingers goes, once the pages have their new size. */
   const landing = useRef<{ readonly under: Under; readonly at: Spot }>(undefined);
   const land = () => {
@@ -54,11 +63,15 @@ export function usePinch(
   useLayoutEffect(land, [scale]);
   const ended = useEffectEvent((by: number, under: Under, at: Spot) => {
     landing.current = { under, at };
+    setPinching(false);
     const next = pinchedTo(scale, by, fit);
     if ((next === "fit" ? fit : next) === scale) land();
     else zoom(next);
   });
-  const most = useEffectEvent(() => (fit * MOST) / scale);
+  /** How far the fingers can spread or close the pages from here: never narrower than fitted. */
+  const within = useEffectEvent((by: number) =>
+    Math.max(fit / scale, Math.min(by, (fit * MOST) / scale)),
+  );
 
   useEffect(() => {
     const scroller = desk.current;
@@ -86,13 +99,14 @@ export function usePinch(
       if (!under) return;
       from = { ...two, under, scroll: { x: scroller.scrollLeft, y: scroller.scrollTop } };
       now = { by: 1, at: two.at };
+      setPinching(true);
     };
     const move = (event: TouchEvent) => {
       const two = from && read(event);
       const pages = pagesOf(scroller);
       if (!from || !two || !pages) return;
       event.preventDefault();
-      const by = Math.min(two.apart / from.apart, most());
+      const by = within(two.apart / from.apart);
       now = { by, at: two.at };
       const x = two.at.x + from.scroll.x - (from.at.x + from.scroll.x) * by;
       const y = two.at.y + from.scroll.y - (from.at.y + from.scroll.y) * by;
@@ -116,6 +130,7 @@ export function usePinch(
       scroller.removeEventListener("touchcancel", end);
     };
   }, [desk, enabled]);
+  return pinching;
 }
 
 const pagesOf = (scroller: HTMLElement) => scroller.querySelector<HTMLElement>(".pdf-pages");

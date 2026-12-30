@@ -100,11 +100,6 @@ export function LibraryPlace({
   const empty =
     everywhere.length === 1 && own?.read.state === "ready" && own.read.value.documents.length === 0;
   const problem = unchosen ?? adding.problem;
-  // In the hand a computer with none has nothing to list, unless none has any.
-  const holding = everywhere.filter(
-    ({ read }) => read.state !== "ready" || read.value.documents.length > 0,
-  );
-  const listed = hand && holding.length > 0 ? holding : everywhere;
   return (
     <div className="pdf-library" {...handlers}>
       {hand && (
@@ -159,7 +154,7 @@ export function LibraryPlace({
           {/* Each computer's shelf on it, under its name while another is listed. */}
           <div className="pdf-computers">
             <OnEach
-              of={listed}
+              of={everywhere}
               beside={(computer) =>
                 !(hand && computer.own) &&
                 !isAway(computer) && (

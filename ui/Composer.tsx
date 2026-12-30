@@ -1,4 +1,4 @@
-import { Button, TextAreaField } from "@matter/ui";
+import { Button, ProblemNotice, TextAreaField } from "@matter/ui";
 import { type ComponentProps, type CSSProperties, useLayoutEffect, useRef, useState } from "react";
 import type { Box } from "../src/model.js";
 
@@ -10,6 +10,8 @@ export function Composer({
   action,
   quote,
   busy,
+  problem,
+  kept,
   rows = 3,
   autoFocus = true,
   className,
@@ -22,6 +24,11 @@ export function Composer({
   action: string;
   quote?: string | undefined;
   busy?: boolean;
+  /** Why it wasn't kept, said where it is written. */
+  problem?: ComponentProps<typeof ProblemNotice>["problem"];
+  /** In the hand: the words, and how to write them, which outlast this until
+   * they are sent or Cancel lets them go; Escape is Back's, and keeps them. */
+  kept?: readonly [words: string, write: (words: string) => void] | undefined;
   rows?: number;
   autoFocus?: boolean;
   className?: string;
@@ -30,7 +37,8 @@ export function Composer({
   onSubmit(body: string): Promise<boolean>;
   onCancel?(): void;
 }) {
-  const [body, setBody] = useState("");
+  const own = useState("");
+  const [body, setBody] = kept ?? own;
   const send = async () => {
     if (!body.trim() || busy) return;
     if (await onSubmit(body.trim())) setBody("");
@@ -44,7 +52,7 @@ export function Composer({
         void send();
       }}
       onKeyDown={(event) => {
-        if (event.key === "Escape" && onCancel) {
+        if (event.key === "Escape" && onCancel && !kept) {
           event.preventDefault();
           event.stopPropagation();
           onCancel();
@@ -66,10 +74,18 @@ export function Composer({
         value={body}
         onChange={(event) => setBody(event.target.value)}
       />
+      {problem && <ProblemNotice problem={problem} />}
       {(body.trim() || onCancel) && (
         <div className="pdf-composer-actions">
           {onCancel && (
-            <Button size="sm" variant="ghost" onClick={onCancel}>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                setBody("");
+                onCancel();
+              }}
+            >
               Cancel
             </Button>
           )}

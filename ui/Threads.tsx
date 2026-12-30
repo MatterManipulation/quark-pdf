@@ -9,7 +9,7 @@ import {
   useInHand,
   useSidebar,
 } from "@matter/ui";
-import { useEffect, useRef, useState } from "react";
+import { type ComponentProps, useEffect, useRef, useState } from "react";
 import {
   type Agent,
   agentNamed,
@@ -23,6 +23,7 @@ import {
 } from "../src/model.js";
 import { pdfService } from "../src/service.js";
 import { Composer } from "./Composer.js";
+import { useDraft } from "./hand/drafts.js";
 import { CheckIcon, LinkIcon, LiveDot, ReopenIcon, TrashIcon } from "./icons.js";
 import { When } from "./When.js";
 
@@ -48,6 +49,8 @@ export function AgentName({ agent }: { agent: Readonly<Agent> | undefined }) {
     </span>
   );
 }
+
+type Unkept = ComponentProps<typeof ProblemNotice>["problem"];
 
 export interface ThreadActions {
   /** Shows the thread as the one in hand, or none. */
@@ -75,6 +78,7 @@ export function Threads({
   numbers,
   selected,
   busy,
+  unreplied,
   switching,
   actions,
 }: {
@@ -85,6 +89,8 @@ export function Threads({
   numbers: ReadonlyMap<string, number>;
   selected: string | undefined;
   busy: boolean;
+  /** Why a reply wasn't kept, where it is said by the reply. */
+  unreplied?: Unkept;
   /** Following's change is waiting its turn in the library, behind a long look perhaps. */
   switching: boolean;
   actions: ThreadActions;
@@ -198,6 +204,7 @@ export function Threads({
                 viewing={viewing.n}
                 selected={comment.id === selected}
                 busy={busy}
+                unreplied={unreplied}
                 actions={actions}
               />
             ))}
@@ -223,6 +230,7 @@ export function Threads({
                     viewing={viewing.n}
                     selected={comment.id === selected}
                     busy={busy}
+                    unreplied={unreplied}
                     actions={actions}
                   />
                 ))}
@@ -300,6 +308,7 @@ function Thread({
   viewing,
   selected,
   busy,
+  unreplied,
   actions,
 }: {
   comment: Readonly<Comment>;
@@ -307,11 +316,15 @@ function Thread({
   viewing: number;
   selected: boolean;
   busy: boolean;
+  unreplied: Unkept;
   actions: ThreadActions;
 }) {
   const { picked } = useSidebar();
   const hand = useInHand();
-  const [replying, setReplying] = useState(false);
+  const reply = useDraft(`reply/${comment.id}`);
+  /** The last reply was to this one. */
+  const [tried, setTried] = useState(false);
+  const [replying, setReplying] = useState(hand && reply[0] !== "");
   const statusing = useCall(pdfService.setStatus);
   const deleting = useCall(pdfService.deleteComment);
   const changing = statusing.busy || deleting.busy;
@@ -449,12 +462,22 @@ function Thread({
           rows={2}
           autoFocus={hand}
           busy={busy}
+          problem={tried ? unreplied : undefined}
+          kept={hand ? reply : undefined}
           onSubmit={async (body) => {
+            setTried(true);
             const kept = await actions.reply(comment.id, body);
-            if (kept) setReplying(false);
+            if (kept) {
+              setTried(false);
+              setReplying(false);
+            }
             return kept;
           }}
-          onCancel={() => (hand ? setReplying(false) : actions.select(undefined))}
+          onCancel={() => {
+            setTried(false);
+            if (hand) setReplying(false);
+            else actions.select(undefined);
+          }}
         />
       )}
     </li>

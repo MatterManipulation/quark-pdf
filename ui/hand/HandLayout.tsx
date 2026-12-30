@@ -28,13 +28,7 @@ export function HandLayout({ client, place, children }: LayoutProps<typeof views
           endPanel={
             <>
               <div ref={setEnd} />
-              {doc && (
-                <NoteDock
-                  key={`${doc.id}/${place.params.version}`}
-                  doc={doc}
-                  version={place.params.version}
-                />
-              )}
+              {doc && <NoteDock key={doc.id} doc={doc} version={place.params.version} />}
             </>
           }
           endPanelLabel="Comments"

@@ -33,6 +33,7 @@ export function PageView({
   scale,
   root,
   selectable,
+  paused = false,
   onCanvas,
   children,
   ...rest
@@ -43,6 +44,8 @@ export function PageView({
   scale: number;
   root: RefObject<HTMLElement | null>;
   selectable: boolean;
+  /** Under two fingers: what is drawn stays, and nothing more is. */
+  paused?: boolean;
   onCanvas?(number: number, canvas: HTMLCanvasElement | null): void;
   children?: ReactNode;
   "data-changed"?: boolean;
@@ -55,7 +58,9 @@ export function PageView({
   const element = useRef<HTMLDivElement>(null);
   const drawing = useRef<HTMLDivElement>(null);
   const text = useRef<HTMLDivElement>(null);
-  const near = useNear(element, root);
+  const isNear = useNear(element, root);
+  const [near, setNear] = useState(isNear);
+  if (!paused && near !== isNear) setNear(isNear);
   const most = useInHand() ? MAX_PIXELS_IN_HAND : MAX_PIXELS;
   /** Tells the page's owner of its canvas, as the owner is now. */
   const reported = useEffectEvent((canvas: HTMLCanvasElement | null) => onCanvas?.(number, canvas));
@@ -63,6 +68,8 @@ export function PageView({
    * effect below as it is (`drawnOf`), and for what is drawn over it (`shown`). */
   const drawnOf = useRef<PDFDocumentProxy>(undefined);
   const [shown, setShown] = useState<PDFDocumentProxy>();
+  /** The PDF last asked for this page, whose parts it keeps until they are let go. */
+  const asked = useRef<PDFDocumentProxy>(undefined);
   const stale = shown !== undefined && shown !== pdf;
 
   useEffect(() => {
@@ -85,13 +92,19 @@ export function PageView({
       holds(undefined);
     };
     if (!near) {
-      // Far from view.
+      // Far from view. A PDF closed meanwhile has let go of everything itself.
       clear();
+      void asked.current
+        ?.getPage(number)
+        .then((page) => page.cleanup())
+        .catch(() => undefined);
+      asked.current = undefined;
       return;
     }
     // Another PDF's text isn't this one's to select, though its drawing stays
     // until this one's is whole.
     if (drawnOf.current !== undefined && drawnOf.current !== pdf) text.current?.replaceChildren();
+    asked.current = pdf;
     let cancelled = false;
     let task: { cancel(): void } | undefined;
     let layer: TextLayer | undefined;
