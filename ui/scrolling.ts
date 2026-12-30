@@ -22,9 +22,11 @@ export function useScrolling(
       );
       const scroller = desk.current;
       if (!element || !scroller) return;
+      // In the hand a page's top is under the head, whose room the desk names.
+      const over = Number.parseFloat(getComputedStyle(scroller).scrollPaddingTop) || gutter;
       const top =
         y === undefined
-          ? element.offsetTop - gutter
+          ? element.offsetTop - over
           : element.offsetTop + y * element.offsetHeight - scroller.clientHeight / 3;
       scroller.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
     },

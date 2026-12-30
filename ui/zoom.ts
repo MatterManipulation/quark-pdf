@@ -29,5 +29,5 @@ export function useZoom(desk: RefObject<HTMLDivElement | null>, fit: number) {
       if (scroller) scroller.scrollTop = share * scroller.scrollHeight;
     });
   };
-  return { zoom, scale, zoomTo };
+  return { zoom, scale, zoomTo, setZoom };
 }

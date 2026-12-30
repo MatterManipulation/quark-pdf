@@ -1,3 +1,4 @@
+import { useInHand } from "@matter/ui";
 import { TextLayer } from "pdfjs-dist";
 import {
   type CSSProperties,
@@ -14,6 +15,8 @@ import type { PDFDocumentProxy } from "./pdfjs.js";
 /** The most pixels one page's canvas holds: past it, a sharper page costs
  * more memory than it shows. */
 const MAX_PIXELS = 16_000_000;
+/** The same on a phone, which has less memory for them. */
+const MAX_PIXELS_IN_HAND = 8_000_000;
 
 /**
  * One page: drawn on a canvas at the screen's resolution once it is near
@@ -45,12 +48,15 @@ export function PageView({
   "data-changed"?: boolean;
   "data-side"?: string;
   "data-active"?: boolean;
+  /** The version it is of, where the page says so. */
+  "data-version"?: string;
   title?: string;
 }) {
   const element = useRef<HTMLDivElement>(null);
   const drawing = useRef<HTMLDivElement>(null);
   const text = useRef<HTMLDivElement>(null);
   const near = useNear(element, root);
+  const most = useInHand() ? MAX_PIXELS_IN_HAND : MAX_PIXELS;
   /** Tells the page's owner of its canvas, as the owner is now. */
   const reported = useEffectEvent((canvas: HTMLCanvasElement | null) => onCanvas?.(number, canvas));
   /** The PDF whose drawing the canvas holds, while it holds one: for the
@@ -95,7 +101,7 @@ export function PageView({
       const viewport = page.getViewport({ scale });
       const ratio = Math.min(
         window.devicePixelRatio || 1,
-        Math.sqrt(MAX_PIXELS / (viewport.width * viewport.height)),
+        Math.sqrt(most / (viewport.width * viewport.height)),
       );
       const canvas = window.document.createElement("canvas");
       canvas.width = Math.floor(viewport.width * ratio);
@@ -137,7 +143,7 @@ export function PageView({
       task?.cancel();
       layer?.cancel();
     };
-  }, [near, pdf, number, scale]);
+  }, [near, pdf, number, scale, most]);
 
   return (
     <div

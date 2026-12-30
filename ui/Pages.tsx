@@ -76,6 +76,7 @@ export function Pages({
                   root={root}
                   selectable={false}
                   data-side="before"
+                  data-version={`v${before.n}`}
                 />
               ) : (
                 <div className="pdf-no-page" />
@@ -89,6 +90,7 @@ export function Pages({
                 root={root}
                 selectable={selectable}
                 data-side="current"
+                data-version={`v${current.n}`}
                 data-changed={changed.has(page) || undefined}
                 data-active={active(page) || undefined}
                 {...(changed.has(page) ? { title: `Text changed since v${current.n - 1}` } : {})}

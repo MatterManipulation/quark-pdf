@@ -1,6 +1,14 @@
 import { problemOf } from "@matter/sdk";
 import { useCall, useHere } from "@matter/sdk/window";
-import { Button, CopyButton, ProblemNotice, Switch, Tooltip, useSidebar } from "@matter/ui";
+import {
+  Button,
+  CopyButton,
+  ProblemNotice,
+  Switch,
+  Tooltip,
+  useInHand,
+  useSidebar,
+} from "@matter/ui";
 import { useEffect, useRef, useState } from "react";
 import {
   type Agent,
@@ -83,6 +91,7 @@ export function Threads({
 }) {
   // A place picked here says so, which puts a drawer over the page away.
   const { picked } = useSidebar();
+  const hand = useInHand();
   // The file shows in its folder on its computer's own screen alone.
   const here = useHere();
   // Why the file couldn't be shown in its folder, until it is.
@@ -224,16 +233,19 @@ export function Threads({
       </div>
 
       <footer className="pdf-side-foot">
-        <Composer
-          key={viewing.n}
-          label={`A comment on all of v${viewing.n}`}
-          placeholder={`A comment on all of v${viewing.n}…`}
-          action={`Comment on v${viewing.n}`}
-          rows={2}
-          autoFocus={false}
-          busy={busy}
-          onSubmit={actions.note}
-        />
+        {/* In the hand it is the page's bar (`NoteDock`). */}
+        {!hand && (
+          <Composer
+            key={viewing.n}
+            label={`A comment on all of v${viewing.n}`}
+            placeholder={`A comment on all of v${viewing.n}…`}
+            action={`Comment on v${viewing.n}`}
+            rows={2}
+            autoFocus={false}
+            busy={busy}
+            onSubmit={actions.note}
+          />
+        )}
         {doc.source && (
           <div className="pdf-follow">
             {here ? (
@@ -263,6 +275,7 @@ export function Threads({
             {/* The file's name takes the row; following it is its switch, at the end. */}
             <Tooltip label="Update when the file changes">
               <span className="pdf-follow-switch">
+                {hand && <span aria-hidden="true">Update when the file changes</span>}
                 <Switch
                   label="Update when the file changes"
                   checked={doc.following}
@@ -297,6 +310,8 @@ function Thread({
   actions: ThreadActions;
 }) {
   const { picked } = useSidebar();
+  const hand = useInHand();
+  const [replying, setReplying] = useState(false);
   const statusing = useCall(pdfService.setStatus);
   const deleting = useCall(pdfService.deleteComment);
   const changing = statusing.busy || deleting.busy;
@@ -306,6 +321,19 @@ function Thread({
   }, [selected]);
   const page = pageOf(comment.anchor);
   const resolved = comment.status === "resolved";
+  // A reply answers someone: the person's own comment waits for one first.
+  const answers = comment.author !== "person" || comment.replies.length > 0;
+  /** Its place on the page: a pick. */
+  const go = () => {
+    picked();
+    actions.select(comment.id);
+  };
+  const setStatus = () =>
+    void statusing.run({ comment: comment.id, status: resolved ? "open" : "resolved" });
+  const remove = () => {
+    if (selected) actions.select(undefined);
+    void deleting.run({ comment: comment.id });
+  };
   return (
     <li
       ref={element}
@@ -319,11 +347,8 @@ function Thread({
         <button
           type="button"
           className="pdf-thread-where"
-          // Its place on the page: a pick. Its body picks it to answer, in the sidebar.
-          onClick={() => {
-            picked();
-            actions.select(comment.id);
-          }}
+          // Its body picks it to answer, in the sidebar.
+          onClick={go}
         >
           <span
             className="pdf-pin"
@@ -337,40 +362,37 @@ function Thread({
             <span className="pdf-version-tag">v{comment.version}</span>
           )}
         </button>
-        <span className="pdf-thread-tools">
-          {comment.author === "person" && (
-            <Tooltip label="Delete">
+        {!hand && (
+          <span className="pdf-thread-tools">
+            {comment.author === "person" && (
+              <Tooltip label="Delete">
+                <Button
+                  type="button"
+                  aria-label="Delete this comment"
+                  disabled={changing}
+                  onClick={remove}
+                  size="sm"
+                  icon={<TrashIcon />}
+                />
+              </Tooltip>
+            )}
+            <Tooltip label={resolved ? "Reopen" : "Resolve"}>
               <Button
                 type="button"
-                aria-label="Delete this comment"
+                className={resolved ? undefined : "pdf-thread-resolve"}
+                aria-label={resolved ? "Reopen this comment" : "Resolve this comment"}
                 disabled={changing}
-                onClick={() => {
-                  if (selected) actions.select(undefined);
-                  void deleting.run({ comment: comment.id });
-                }}
+                onClick={setStatus}
                 size="sm"
-                icon={<TrashIcon />}
+                icon={resolved ? <ReopenIcon /> : <CheckIcon />}
               />
             </Tooltip>
-          )}
-          <Tooltip label={resolved ? "Reopen" : "Resolve"}>
-            <Button
-              type="button"
-              className={resolved ? undefined : "pdf-thread-resolve"}
-              aria-label={resolved ? "Reopen this comment" : "Resolve this comment"}
-              disabled={changing}
-              onClick={() =>
-                void statusing.run({ comment: comment.id, status: resolved ? "open" : "resolved" })
-              }
-              size="sm"
-              icon={resolved ? <ReopenIcon /> : <CheckIcon />}
-            />
-          </Tooltip>
-        </span>
+          </span>
+        )}
       </div>
       <ProblemNotice problem={statusing.problem ?? deleting.problem} />
       {/* biome-ignore lint/a11y/useKeyWithClickEvents lint/a11y/noStaticElementInteractions: the thread's own button above selects it from the keyboard */}
-      <div className="pdf-thread-body" onClick={() => actions.select(comment.id)}>
+      <div className="pdf-thread-body" onClick={hand ? go : () => actions.select(comment.id)}>
         {comment.anchor.kind === "text" && (
           <blockquote className="pdf-quote">{comment.anchor.quote}</blockquote>
         )}
@@ -402,17 +424,37 @@ function Thread({
           ))}
         </ol>
       )}
-      {/* A reply answers someone: the person's own comment waits for one first. */}
-      {selected && (comment.author !== "person" || comment.replies.length > 0) && (
+      {hand && !replying && (
+        <div className="pdf-thread-acts">
+          {answers && (
+            <Button variant="ghost" onClick={() => setReplying(true)}>
+              Reply
+            </Button>
+          )}
+          <Button variant="ghost" disabled={changing} onClick={setStatus}>
+            {resolved ? "Reopen" : "Resolve"}
+          </Button>
+          {comment.author === "person" && (
+            <Button variant="ghost" disabled={changing} onClick={remove}>
+              Delete
+            </Button>
+          )}
+        </div>
+      )}
+      {(hand ? replying : selected) && answers && (
         <Composer
           label="Reply"
           placeholder="Reply…"
           action="Reply"
           rows={2}
-          autoFocus={false}
+          autoFocus={hand}
           busy={busy}
-          onSubmit={(body) => actions.reply(comment.id, body)}
-          onCancel={() => actions.select(undefined)}
+          onSubmit={async (body) => {
+            const kept = await actions.reply(comment.id, body);
+            if (kept) setReplying(false);
+            return kept;
+          }}
+          onCancel={() => (hand ? setReplying(false) : actions.select(undefined))}
         />
       )}
     </li>

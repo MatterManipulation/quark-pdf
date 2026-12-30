@@ -8,7 +8,18 @@ import {
   useNavigate,
   useUnreached,
 } from "@matter/sdk/window";
-import { Button, ConfirmModal, Pill, ProblemNotice, Tooltip } from "@matter/ui";
+import {
+  ActionMenu,
+  Button,
+  ConfirmModal,
+  Pill,
+  ProblemNotice,
+  Tooltip,
+  useActionMenu,
+  useInHand,
+  useSidebar,
+  WindowDock,
+} from "@matter/ui";
 import { type CSSProperties, useEffect, useEffectEvent, useRef, useState } from "react";
 import { handoffLine, handoffState, type PdfDocument } from "../src/model.js";
 import { pdfService } from "../src/service.js";
@@ -20,6 +31,8 @@ import type { views } from "./views.js";
 import { When } from "./When.js";
 
 const THUMB_WIDTH = 400;
+/** A row's small cover in the hand, sharp on a phone's screen. */
+const SMALL_WIDTH = 132;
 
 /** What failed, as the window says it. */
 type Problem = ReturnType<typeof problemOf>;
@@ -29,8 +42,13 @@ type Problem = ReturnType<typeof problemOf>;
  * first; with any but the window's own listed, each is under its name, with
  * Open a PDF on it while it is reached, and quiet, as last read, while it
  * isn't. A PDF dropped here, or opened from the head, is the window's
- * computer's. */
-export function LibraryPlace({ client, params }: PlaceProps<typeof views, "library">) {
+ * computer's. In the hand each PDF is a row, and Open a PDF is the bar's. */
+export function LibraryPlace({
+  client,
+  params,
+}: Omit<PlaceProps<typeof views, "library">, "close">) {
+  const hand = useInHand();
+  const { picked } = useSidebar();
   const navigate = useNavigate<typeof views>();
   const everywhere = useEverywhere(pdfService.state);
   const unreached = useUnreached();
@@ -41,7 +59,10 @@ export function LibraryPlace({ client, params }: PlaceProps<typeof views, "libra
   const [unchosen, setUnchosen] = useState<Problem>();
   const { adding, add, handlers, shown, here } = usePdfDrop(
     client,
-    (id) => navigate("review", { id }),
+    (id) => {
+      navigate("review", { id });
+      picked();
+    },
     () => setUnchosen(undefined),
   );
   const pick = async () => {
@@ -79,9 +100,29 @@ export function LibraryPlace({ client, params }: PlaceProps<typeof views, "libra
   const empty =
     everywhere.length === 1 && own?.read.state === "ready" && own.read.value.documents.length === 0;
   const problem = unchosen ?? adding.problem;
+  // In the hand a computer with none has nothing to list, unless none has any.
+  const holding = everywhere.filter(
+    ({ read }) => read.state !== "ready" || read.value.documents.length > 0,
+  );
+  const listed = hand && holding.length > 0 ? holding : everywhere;
   return (
     <div className="pdf-library" {...handlers}>
-      {empty ? (
+      {hand && (
+        <WindowDock
+          label="PDFs"
+          lead={{
+            label: "Open a PDF…",
+            icon: "add",
+            busy: adding.busy,
+            onSelect: () => void pick(),
+          }}
+        />
+      )}
+      {empty && hand ? (
+        <p className="pdf-shelf-empty">
+          PDFs you open show here. Add comments, then hand one to an agent.
+        </p>
+      ) : empty ? (
         <div className="pdf-welcome">
           <div className="pdf-welcome-art" aria-hidden="true">
             <span className="pdf-sheet" data-back="" />
@@ -103,21 +144,24 @@ export function LibraryPlace({ client, params }: PlaceProps<typeof views, "libra
       ) : (
         <>
           {/* The window's title names the library: its head holds only what it does. */}
-          <header className="pdf-library-head">
-            <Tooltip label="Open a PDF…">
-              <Button
-                type="button"
-                onClick={() => void pick()}
-                disabled={adding.busy}
-                icon={<OpenPdfIcon />}
-              />
-            </Tooltip>
-          </header>
+          {!hand && (
+            <header className="pdf-library-head">
+              <Tooltip label="Open a PDF…">
+                <Button
+                  type="button"
+                  onClick={() => void pick()}
+                  disabled={adding.busy}
+                  icon={<OpenPdfIcon />}
+                />
+              </Tooltip>
+            </header>
+          )}
           {/* Each computer's shelf on it, under its name while another is listed. */}
           <div className="pdf-computers">
             <OnEach
-              of={everywhere}
+              of={listed}
               beside={(computer) =>
+                !(hand && computer.own) &&
                 !isAway(computer) && (
                   <OpenOn
                     name={computer.name}
@@ -182,6 +226,7 @@ function Shelf({
   computer?: string;
 }) {
   const navigate = useNavigate<typeof views>();
+  const { picked } = useSidebar();
   const library = useLive(pdfService.state);
   const removing = useCall(pdfService.remove);
   const [removal, setRemoval] = useState<Readonly<PdfDocument>>();
@@ -203,7 +248,10 @@ function Shelf({
               root={library.root}
               client={client}
               covered={covers}
-              onOpen={() => navigate("review", { id: doc.id })}
+              onOpen={() => {
+                navigate("review", { id: doc.id });
+                picked();
+              }}
               {...(!away && { onRemove: () => setRemoval(doc) })}
               {...(unremoved?.id === doc.id ? { problem: unremoved.problem } : {})}
             />
@@ -211,11 +259,8 @@ function Shelf({
         </ul>
       )}
       {removal && (
-        <ConfirmModal
-          title={computer ? `Remove ${removal.title} on ${computer}?` : `Remove ${removal.title}?`}
-          body="Its versions and comments are deleted. The PDF file itself stays."
-          destructive
-          confirmLabel="Remove"
+        <RemoveModal
+          title={computer ? `${removal.title} on ${computer}` : removal.title}
           onConfirm={() => {
             const { id } = removal;
             setUnremoved(undefined);
@@ -230,6 +275,28 @@ function Shelf({
         />
       )}
     </>
+  );
+}
+
+/** Asks before a document goes. */
+export function RemoveModal({
+  title,
+  onConfirm,
+  onCancel,
+}: {
+  title: string;
+  onConfirm(): void;
+  onCancel(): void;
+}) {
+  return (
+    <ConfirmModal
+      title={`Remove ${title}?`}
+      body="Its versions and comments are deleted. The PDF file itself stays."
+      destructive
+      confirmLabel="Remove"
+      onConfirm={onConfirm}
+      onCancel={onCancel}
+    />
   );
 }
 
@@ -253,10 +320,12 @@ function DocumentCard({
   /** None while its computer is away. */
   onRemove?: () => void;
 }) {
+  const hand = useInHand();
+  const menu = useActionMenu();
   const latest = doc.versions.at(-1);
   const url = covered && latest ? client.fileUrl(`${root}/${latest.file}`) : undefined;
   // The cover drawn last shows until the latest version's is.
-  const cover = useAsset(url, (link) => thumbnail(link, THUMB_WIDTH));
+  const cover = useAsset(url, (link) => thumbnail(link, hand ? SMALL_WIDTH : THUMB_WIDTH));
   const image = cover.kind === "ready" ? cover.value : cover.last;
   // The first page's width over its height: the card is as wide as its cover's shape.
   const [shape, setShape] = useState<number>();
@@ -270,7 +339,13 @@ function DocumentCard({
       className="pdf-card"
       style={shape ? ({ "--pdf-shape": shape } as CSSProperties) : undefined}
     >
-      <button type="button" className="pdf-card-open" title={doc.title} onClick={onOpen}>
+      <button
+        {...(hand ? menu.target : {})}
+        type="button"
+        className="pdf-card-open"
+        title={doc.title}
+        onClick={onOpen}
+      >
         <span className="pdf-thumb">
           {image ? (
             <img
@@ -316,7 +391,21 @@ function DocumentCard({
           )}
         </span>
       </button>
-      {onRemove && (
+      {/* In the hand a hold opens it, and the open document's own "…" has the same. */}
+      {hand && (
+        <ActionMenu
+          menu={menu}
+          label={`Options for ${doc.title}`}
+          name={doc.title}
+          groups={[
+            [{ label: "Open", icon: "read", onSelect: onOpen }],
+            onRemove
+              ? [{ label: "Remove…", icon: "delete", danger: true, onSelect: onRemove }]
+              : [],
+          ]}
+        />
+      )}
+      {onRemove && !hand && (
         <Tooltip label="Remove">
           <Button
             type="button"

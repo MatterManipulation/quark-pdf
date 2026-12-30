@@ -139,7 +139,7 @@ export function Toolbar({
 }
 
 /** What the toolbar keeps where Hand to agent was, while an agent has it. */
-const HANDOFF_WORD = { waiting: "Handed", picked: "Revising", gone: "Gone" } as const;
+export const HANDOFF_WORD = { waiting: "Handed", picked: "Revising", gone: "Gone" } as const;
 
 /** That an agent has the document, in a word and a dot, the whole line on
  * hover: in the toolbar, and in a held document's head. */
