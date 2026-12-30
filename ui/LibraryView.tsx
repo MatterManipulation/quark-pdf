@@ -20,11 +20,19 @@ import {
   useSidebar,
   WindowDock,
 } from "@matter/ui";
-import { type CSSProperties, useEffect, useEffectEvent, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  type RefObject,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from "react";
 import { handoffLine, handoffState, type PdfDocument } from "../src/model.js";
 import { pdfService } from "../src/service.js";
 import { useAsset } from "./assets.js";
 import { usePdfDrop } from "./dropping.js";
+import { useNear } from "./hooks.js";
 import { LiveDot, OpenPdfIcon, PlusIcon, TrashIcon } from "./icons.js";
 import { thumbnail } from "./pdfjs.js";
 import type { views } from "./views.js";
@@ -33,6 +41,8 @@ import { When } from "./When.js";
 const THUMB_WIDTH = 400;
 /** A row's small cover in the hand, sharp on a phone's screen. */
 const SMALL_WIDTH = 132;
+/** How far from sight, in pixels, a row's cover is read in the hand. */
+const NEAR = 300;
 
 /** What failed, as the window says it. */
 type Problem = ReturnType<typeof problemOf>;
@@ -42,11 +52,13 @@ type Problem = ReturnType<typeof problemOf>;
  * first; with any but the window's own listed, each is under its name, with
  * Open a PDF on it while it is reached, and quiet, as last read, while it
  * isn't. A PDF dropped here, or opened from the head, is the window's
- * computer's. In the hand each PDF is a row, and Open a PDF is the bar's. */
+ * computer's. In the hand each PDF is a row, and Open a PDF is the bar's; with
+ * a document open over it (`behind`), it reads no covers. */
 export function LibraryPlace({
   client,
   params,
-}: Omit<PlaceProps<typeof views, "library">, "close">) {
+  behind = false,
+}: Omit<PlaceProps<typeof views, "library">, "close"> & { behind?: boolean }) {
   const hand = useInHand();
   const { picked } = useSidebar();
   const navigate = useNavigate<typeof views>();
@@ -100,6 +112,7 @@ export function LibraryPlace({
   const empty =
     everywhere.length === 1 && own?.read.state === "ready" && own.read.value.documents.length === 0;
   const problem = unchosen ?? adding.problem;
+  const shelves = useRef<HTMLDivElement>(null);
   return (
     <div className="pdf-library" {...handlers}>
       {hand && (
@@ -152,7 +165,7 @@ export function LibraryPlace({
             </header>
           )}
           {/* Each computer's shelf on it, under its name while another is listed. */}
-          <div className="pdf-computers">
+          <div ref={shelves} className="pdf-computers">
             <OnEach
               of={everywhere}
               beside={(computer) =>
@@ -168,7 +181,8 @@ export function LibraryPlace({
               {(computer) => (
                 <Shelf
                   client={client}
-                  covers={computer.own}
+                  covers={computer.own && !behind}
+                  shelves={shelves}
                   away={computer.named && isAway(computer)}
                   {...(computer.named ? { computer: computer.name } : {})}
                 />
@@ -211,11 +225,14 @@ function OpenOn({ name, here }: { name: string; here?: { pick(): void; busy: boo
 function Shelf({
   client,
   covers,
+  shelves,
   away,
   computer,
 }: {
   client: QuarkClient;
   covers: boolean;
+  /** What the shelves scroll in. */
+  shelves: RefObject<HTMLElement | null>;
   away: boolean;
   /** The computer it is, while several are listed. */
   computer?: string;
@@ -243,6 +260,7 @@ function Shelf({
               root={library.root}
               client={client}
               covered={covers}
+              shelves={shelves}
               onOpen={() => {
                 navigate("review", { id: doc.id });
                 picked();
@@ -300,6 +318,7 @@ function DocumentCard({
   root,
   client,
   covered,
+  shelves,
   problem,
   onOpen,
   onRemove,
@@ -309,6 +328,7 @@ function DocumentCard({
   client: QuarkClient;
   /** Whether its cover can be read here: the window's own computer's. */
   covered: boolean;
+  shelves: RefObject<HTMLElement | null>;
   /** Why its Remove failed. */
   problem?: Problem;
   onOpen(): void;
@@ -318,7 +338,10 @@ function DocumentCard({
   const hand = useInHand();
   const menu = useActionMenu();
   const latest = doc.versions.at(-1);
-  const url = covered && latest ? client.fileUrl(`${root}/${latest.file}`) : undefined;
+  // A phone may be far from its computer, and a cover reads the whole PDF: only a row near does.
+  const row = useRef<HTMLLIElement>(null);
+  const near = useNear(row, shelves, NEAR) || !hand;
+  const url = covered && near && latest ? client.fileUrl(`${root}/${latest.file}`) : undefined;
   // The cover drawn last shows until the latest version's is.
   const cover = useAsset(url, (link) => thumbnail(link, hand ? SMALL_WIDTH : THUMB_WIDTH));
   const image = cover.kind === "ready" ? cover.value : cover.last;
@@ -331,6 +354,7 @@ function DocumentCard({
       : undefined;
   return (
     <li
+      ref={hand ? row : undefined}
       className="pdf-card"
       style={shape ? ({ "--pdf-shape": shape } as CSSProperties) : undefined}
     >

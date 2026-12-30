@@ -16,12 +16,6 @@ const begun = new Map<string, Begun>();
 
 export const begunAt = (key: string): Begun | undefined => begun.get(key);
 
-/** The words begun at `key`, if any, are about another place from now on. */
-export function moveBegun(key: string, about: About): void {
-  const kept = begun.get(key);
-  if (kept) begun.set(key, { ...about, words: kept.words });
-}
-
 /** The words begun at `key`, about `about`, and how to write them: none lets them go. */
 export function useDraft(
   key: string,

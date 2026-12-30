@@ -15,7 +15,7 @@ import { pinchedTo, usePinch } from "../ui/hand/pinch.js";
 import { usePageRead } from "../ui/hand/reading.js";
 import { LibraryPlace } from "../ui/LibraryView.js";
 import { PageView } from "../ui/PageView.js";
-import { loadPdf, pageSizes } from "../ui/pdfjs.js";
+import { loadPdf, pageSizes, thumbnail } from "../ui/pdfjs.js";
 import { views } from "../ui/views.js";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -120,19 +120,21 @@ const settle = async () => {
 async function inHand(
   place: (client: ReturnType<typeof testClient>) => ReactNode,
   comments: Library["comments"] = [],
+  library = libraryOf(comments),
+  frame = testFrame({ hand: true }),
 ) {
   const port = testWindowPort();
-  port.set(pdfService.state, libraryOf(comments));
+  port.set(pdfService.state, library);
   port.on(pdfService.comment, () => comment());
   port.on(pdfService.reply, () => comment());
   port.on(pdfService.setStatus, () => {});
   port.on(pdfService.handOff, () => {});
-  const client = testClient({ fileUrl: (path) => `http://pdf${path}` });
-  const frame = testFrame({ hand: true });
+  const pickFile = vi.fn(async () => null);
+  const client = testClient({ fileUrl: (path) => `http://pdf${path}`, pickFile });
   const peers = testPeers([{ name: "Here", port }], { views });
   await act(async () => root.render(peers.window(frame.wrap(place(client))).element));
   await settle();
-  return { port, frame };
+  return { port, frame, pickFile };
 }
 const documentPlace = (client: ReturnType<typeof testClient>) => (
   <EndPageContext.Provider value={end}>
@@ -257,6 +259,53 @@ test("Back keeps the box drawn and the words about it, for the bar to go on with
       body: "A chart goes here",
     },
   ]);
+});
+
+/** Selects `quote` on the first page, as holding a word does. */
+const selectWords = (quote: string) =>
+  act(async () => {
+    const page = host.querySelector(".pdf-page");
+    const layout = vi
+      .spyOn(Element.prototype, "getBoundingClientRect")
+      .mockReturnValue(new DOMRect(0, 0, 400, 400));
+    vi.spyOn(window, "getSelection").mockReturnValue({
+      isCollapsed: false,
+      rangeCount: 1,
+      anchorNode: page,
+      getRangeAt: () => ({
+        startContainer: page,
+        endContainer: page,
+        getClientRects: () => [new DOMRect(10, 10, 50, 10)],
+        cloneContents: () => document.createRange().createContextualFragment(quote),
+      }),
+      removeAllRanges() {},
+    } as unknown as Selection);
+    document.dispatchEvent(new Event("selectionchange"));
+    layout.mockRestore();
+  });
+
+test("a comment begun stays about its box when words are selected for another", async () => {
+  const { port, frame } = await inHand(documentPlace);
+  await press(button("Draw a box"));
+  await draw(["pointerdown", 100], ["pointermove", 200], ["pointerup", 200]);
+  await type(sheet(), "A chart goes here");
+  await act(async () => frame.back());
+  await selectWords("One in nine");
+  expect(frame.actions().dock?.label).toBe("Comment");
+  await act(async () => frame.actions().dock?.onSelect());
+  expect(sheet()?.value).toBe("A chart goes here");
+  await enter(sheet());
+  expect(port.callsOf(pdfService.comment)).toMatchObject([
+    { anchor: { kind: "area", page: 1 }, body: "A chart goes here" },
+  ]);
+  // Sent, it leaves the next one its own place.
+  await selectWords("One in nine");
+  await act(async () => frame.actions().dock?.onSelect());
+  await write(sheet(), "Lead with this");
+  expect(port.callsOf(pdfService.comment)[1]).toMatchObject({
+    anchor: { kind: "text", quote: "One in nine" },
+    body: "Lead with this",
+  });
 });
 
 test("a second finger lets the box go: two fingers move the page", async () => {
@@ -399,6 +448,77 @@ test("the library is rows with Open a PDF in the bar and no button on a row", as
   expect(frame.actions().dock?.label).toBe("Open a PDF…");
   expect(host.querySelectorAll(".pdf-card")).toHaveLength(1);
   expect(button("Remove Harbour report")).toBeUndefined();
+});
+
+test("+ on another computer's shelf opens the chooser there, once, whichever page draws it", async () => {
+  // Its window goes to that computer's library asking for one, at the list.
+  const library = (client: ReturnType<typeof testClient>) => (
+    <HandLayout client={client} place={{ view: "library", params: { choose: true } }}>
+      <LibraryPlace client={client} params={{ choose: true }} />
+    </HandLayout>
+  );
+  const { pickFile } = await inHand(library);
+  expect(pickFile).toHaveBeenCalledTimes(1);
+  await act(async () => root.unmount());
+  root = createRoot(host);
+  // Opened at its place, the window shows the library as its item.
+  const opened = await inHand(library, [], libraryOf(), testFrame({ hand: true, endPanel: true }));
+  expect(opened.pickFile).toHaveBeenCalledTimes(1);
+});
+
+test("covers are read for the rows near the screen, and none behind an open document", async () => {
+  const seen: { row: Element; hear(isIntersecting: boolean): void }[] = [];
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      constructor(private readonly said: (entries: { isIntersecting: boolean }[]) => void) {}
+      observe(row: Element) {
+        seen.push({ row, hear: (isIntersecting) => this.said([{ isIntersecting }]) });
+      }
+      disconnect() {}
+    },
+  );
+  const [first] = libraryOf().documents;
+  if (!first) throw new Error("no document");
+  const many = {
+    ...libraryOf(),
+    documents: ["d1", "d2", "d3"].map((id) => ({
+      ...first,
+      id,
+      versions: first.versions.map((each) => ({ ...each, file: `documents/${id}/v1.pdf` })),
+    })),
+  };
+  const near = (rows: number) =>
+    act(async () => {
+      for (const { hear } of seen.filter(({ row }) => row.matches(".pdf-card")).slice(0, rows))
+        hear(true);
+    });
+  const read = () => vi.mocked(thumbnail).mock.calls.map(([url]) => url);
+  vi.mocked(thumbnail).mockClear();
+  await inHand((client) => <LibraryPlace client={client} params={{}} />, [], many);
+  expect(read()).toEqual([]);
+  await near(2);
+  expect(read()).toEqual([
+    "http://pdf/data/documents/d1/v1.pdf",
+    "http://pdf/data/documents/d2/v1.pdf",
+  ]);
+
+  await act(async () => root.unmount());
+  root = createRoot(host);
+  seen.length = 0;
+  vi.mocked(thumbnail).mockClear();
+  await inHand(
+    (client) => (
+      <HandLayout client={client} place={{ view: "review", params: { id: "d1" } }}>
+        <DocumentPlace client={client} params={{ id: "d1" }} />
+      </HandLayout>
+    ),
+    [],
+    many,
+    testFrame({ hand: true, endPanel: true }),
+  );
+  await near(3);
+  expect(read()).toEqual([]);
 });
 
 test("a pinch stops at the width fitted and at five times it", () => {

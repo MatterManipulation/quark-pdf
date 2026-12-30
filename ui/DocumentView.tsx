@@ -29,7 +29,7 @@ import {
 } from "../src/model.js";
 import { pdfService } from "../src/service.js";
 import { usePdfDrop } from "./dropping.js";
-import { begunAt, commentKey, moveBegun } from "./hand/drafts.js";
+import { begunAt, commentKey } from "./hand/drafts.js";
 import { HandDocument } from "./hand/HandDocument.js";
 import { usePinch } from "./hand/pinch.js";
 import { usePageRead } from "./hand/reading.js";
@@ -161,8 +161,8 @@ function Workspace({
   const writing = pending !== undefined && !putBy;
   const begin = useCallback(
     (next: Pending) => {
-      if (hand) moveBegun(commentKey(doc.id), next);
-      setPending(next);
+      // In the hand one begun stays until it is sent or cancelled: it opens to go on with.
+      setPending((now) => (hand && now && begunAt(commentKey(doc.id)) ? now : next));
       setPutBy(false);
     },
     [hand, doc.id],

@@ -1,6 +1,6 @@
 import { type LayoutProps, useLive } from "@matter/sdk/window";
 import { SidebarLayout, useInHand, useSidebar } from "@matter/ui";
-import { createContext, type ReactNode, useState } from "react";
+import { type ComponentProps, createContext, type ReactNode, useState } from "react";
 import { pdfService } from "../../src/service.js";
 import { LibraryPlace } from "../LibraryView.js";
 import type { views } from "../views.js";
@@ -18,7 +18,7 @@ export function HandLayout({ client, place, children }: LayoutProps<typeof views
   if (!useInHand()) return children;
   const doc =
     place.view === "review" ? documents.find(({ id }) => id === place.params.id) : undefined;
-  const library = <LibraryPlace client={client} params={{}} />;
+  const library = <Behind client={client} params={place.view === "library" ? place.params : {}} />;
   const item = <Item list={place.view === "library"}>{children}</Item>;
   return (
     <EndPageContext.Provider value={end}>
@@ -41,6 +41,13 @@ export function HandLayout({ client, place, children }: LayoutProps<typeof views
       )}
     </EndPageContext.Provider>
   );
+}
+
+/** The library, which hears what its place asks (`Item` does where it draws it), and whether a
+ * document is open over it. */
+function Behind({ client, params }: ComponentProps<typeof LibraryPlace>) {
+  const { collapsed } = useSidebar();
+  return <LibraryPlace client={client} params={collapsed ? {} : params} behind={collapsed} />;
 }
 
 /** The page over the library. With no document picked it has nothing, but for
