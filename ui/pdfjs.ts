@@ -29,7 +29,7 @@ export function loadPdf(url: string): Promise<PDFDocumentProxy> {
       return response.arrayBuffer();
     })
     .then((data) => {
-      task = getDocument({ data: new Uint8Array(data), verbosity: 0 });
+      task = getDocument({ data: new Uint8Array(data), wasmUrl: DECODERS, verbosity: 0 });
       return task.promise;
     });
   open.set(url, { pdf, close: () => void task?.destroy() });
@@ -63,7 +63,11 @@ async function readOnce<A>(
 ): Promise<A> {
   const response = await fetch(url, signal ? { signal } : {});
   if (!response.ok) throw new Error("The PDF's file couldn't be read.");
-  const task = getDocument({ data: new Uint8Array(await response.arrayBuffer()), verbosity: 0 });
+  const task = getDocument({
+    data: new Uint8Array(await response.arrayBuffer()),
+    wasmUrl: DECODERS,
+    verbosity: 0,
+  });
   const stop = () => void task.destroy();
   signal?.addEventListener("abort", stop);
   try {
@@ -73,6 +77,11 @@ async function readOnce<A>(
     await task.destroy();
   }
 }
+
+/** Where pdf.js asks for its decoders of the images scans are saved as (JPEG
+ * 2000; fax and JBIG2), each with the first such image: files of the package
+ * (`files` in quark.json). */
+const DECODERS = new URL("./files/", import.meta.url).href;
 
 /** Draws `page` `width` pixels wide on a canvas of its own. */
 async function drawn(pdf: PDFDocumentProxy, number: number, width: number, immediate = false) {

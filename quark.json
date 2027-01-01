@@ -8,6 +8,10 @@
     "width": 1180,
     "height": 820
   },
+  "files": [
+    "node_modules/pdfjs-dist/wasm/jbig2.wasm",
+    "node_modules/pdfjs-dist/wasm/openjpeg.wasm"
+  ],
   "guides": [
     {
       "title": "Start a document",
