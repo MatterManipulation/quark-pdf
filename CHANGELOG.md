@@ -7,6 +7,7 @@
 - Under a finger, a card's Remove and a thread's Resolve are in sight, and every control is a 40 px target. A gone agent's line says "Gone" where its words don't fit.
 
 - Keys chosen for Open a PDF… work while typing a comment.
+- Reading through a long scanned PDF no longer fills memory: each page is let go once it is out of view, and all of them when the document is closed.
 
 - Agents can see PDF pages while Matter's window is covered, minimised or hidden, with the same annotations and layers as when it is shown.
 

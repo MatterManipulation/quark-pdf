@@ -139,6 +139,19 @@ export function PageView({
     };
   }, [near, pdf, number, scale]);
 
+  // pdf.js keeps what it drew a page from, a scan's whole picture too, until
+  // it is told the page is done with: once it is far, or the window is closed.
+  // A drawing of it still under way, here or in another window, ends first.
+  useEffect(() => {
+    if (!near) return;
+    return () =>
+      void pdf.getPage(number).then(
+        (page) => page.cleanup(),
+        // The PDF is closed, and all its pages with it.
+        () => undefined,
+      );
+  }, [near, pdf, number]);
+
   return (
     <div
       ref={element}

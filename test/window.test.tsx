@@ -367,9 +367,10 @@ test("resolving one thread while another's resolve is under way resolves both", 
 
 /** A PDF of one page, whose drawing is done once `drawn` is. In jsdom,
  * canvas fallback text stands in for the page's drawn contents. */
-const pdfDrawn = (drawn: Promise<void>, contents = "") =>
+const pdfDrawn = (drawn: Promise<void>, contents = "", cleanup = () => true) =>
   ({
     getPage: async () => ({
+      cleanup,
       getViewport: () => ({ width: 612, height: 792 }),
       render: ({ canvas }: { canvas: HTMLCanvasElement }) => ({
         promise: drawn.then(() => {
@@ -413,6 +414,38 @@ test("a version's pages take its threads, and count as seen, only once they are 
   expect(seen()).toEqual([
     { service: "workspace", member: "seen", input: { document: "d1", version: 2 } },
   ]);
+});
+
+test("what a page was drawn from is let go once it is far from view, and once its window is closed", async () => {
+  laidOut();
+  let scroll: (near: boolean) => void = () => undefined;
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      constructor(hear: (entries: unknown[]) => void) {
+        scroll = (near) => hear([{ isIntersecting: near }]);
+      }
+      observe() {}
+      disconnect() {}
+    },
+  );
+  const cleanup = vi.fn(() => true);
+  const pdf = pdfDrawn(Promise.resolve(), "Thesis", cleanup);
+  vi.mocked(pageSizes).mockResolvedValue([{ width: 612, height: 792 }]);
+  vi.mocked(loadPdf).mockResolvedValue(pdf);
+  const drawing = () => document.querySelector('[data-page="1"] canvas')?.textContent;
+  const run = runOf({ "workspace.state": reviewed(1, []) });
+  await draw(run, { view: "review", params: { id: "d1" } }, "View");
+  await act(async () => scroll(true));
+  expect(drawing()).toBe("Thesis");
+  expect(cleanup).not.toHaveBeenCalled();
+  await act(async () => scroll(false));
+  expect(drawing()).toBeUndefined();
+  expect(cleanup).toHaveBeenCalledTimes(1);
+  await act(async () => scroll(true));
+  expect(drawing()).toBe("Thesis");
+  await act(async () => root.render(null));
+  expect(cleanup).toHaveBeenCalledTimes(2);
 });
 
 test("a page that couldn't be drawn doesn't keep showing the version before", async () => {
