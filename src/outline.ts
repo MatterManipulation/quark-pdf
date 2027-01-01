@@ -2,7 +2,7 @@ import { jsonBytes } from "./paging.js";
 
 /** The longest first line an outline gives a page, in characters: the first
  * of these at which the whole outline fits its answer. */
-const STARTS_MOST = [80, 40, 24, 18, 12];
+const STARTS_MOST = [80, 40, 24];
 
 const linesOf = (text: string) =>
   text
