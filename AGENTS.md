@@ -12,7 +12,7 @@ PDFs a person comments on and an agent revises round after round. Code, types, B
 
 ## Non-obvious traps
 
-- `pdf.js` is bundled in both window and backend with its worker inlined via `globalThis.pdfjsWorker` (`ui/pdfjs.ts`, `src/pdf-text.ts`); keep no native dependencies so the quark builds from its own lockfile.
+- The window loads `pdf.js` and its worker on first use, as files `quark.json` carries (`ui/carried-pdfjs.ts`), so Matter starts without them; the backend bundles its own copy with the worker inlined via `globalThis.pdfjsWorker` (`src/pdf-text.ts`). Keep no native dependencies so the quark builds from its own lockfile.
 - Agent drawings rely on the pinned `pdf.js` render task's promise scheduler (`ui/pdfjs.ts`) so they work while Matter is hidden — recheck that switch and `test/pdfjs-render.test.ts` on `pdf.js` upgrades.
 - `PdfLibrary.serial` serializes document creation, versions, following, and removals (`src/library.ts`).
 - Window code never imports Node; password errors map from pdf.js's `PasswordException` to `PDF_PROTECTED` (`src/pdf-text.ts`), never error message text.

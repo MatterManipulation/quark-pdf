@@ -31,6 +31,20 @@ it.effect("an agent looks at pages, which Matter's window draws for it", () =>
     ]);
   }),
 );
+it.effect("only a version is drawn with its file's length, as a draft may change", () =>
+  Effect.gen(function* () {
+    const q = yield* startQuark(Quark, { provide: withoutPalette });
+    const file = join(q.dataDir, "draft.pdf");
+    const bytes = yield* Effect.promise(() => makePdf([["one"]]));
+    yield* Effect.promise(() => writeFile(file, bytes));
+    const { document } = yield* q.agent.call(toolsService.open, { path: file });
+    yield* q.agent.call(toolsService.look, { document: document.id }).pipe(Effect.forkScoped);
+    yield* q.until(pagesService.state, (s) => s.drawings.length === 1);
+    yield* q.agent.call(toolsService.look, { path: file }).pipe(Effect.forkScoped);
+    const { drawings } = yield* q.until(pagesService.state, (s) => s.drawings.length === 2);
+    expect(drawings.map((drawing) => drawing.bytes)).toEqual([bytes.length, undefined]);
+  }),
+);
 it.effect("removes an interrupted drawing request", () =>
   Effect.gen(function* () {
     const q = yield* startQuark(Quark, { provide: withoutPalette });

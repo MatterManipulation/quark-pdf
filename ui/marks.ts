@@ -66,6 +66,9 @@ function widen(from: number, to: number, pad: number, least: number): [number, n
   return [start, end];
 }
 
+/** Small text stays easy to read at this, in far fewer bytes than a PNG's. */
+const SNAPSHOT_QUALITY = 0.85;
+
 /** A colour of the person's theme, as the canvas reads one: the computed
  * value of a CSS variable on `element`. */
 export function themeColor(element: Element, variable: string): string {
@@ -80,7 +83,8 @@ export function themeColor(element: Element, variable: string): string {
 /**
  * The marked part of a page as the person saw it, for agents: the drawn page
  * around the anchor, with room for its context, and the mark over it. A
- * base64 PNG, or undefined for an anchor with no place on the page.
+ * base64 JPEG, so an answer holds many, or undefined for an anchor with no
+ * place on the page.
  */
 export function snapshot(
   canvas: HTMLCanvasElement,
@@ -127,7 +131,7 @@ export function snapshot(
     context.lineWidth = Math.max(2, out.width / 400);
     context.strokeRect(x, y, w, h);
   }
-  return out.toDataURL("image/png").split(",")[1];
+  return out.toDataURL("image/jpeg", SNAPSHOT_QUALITY).split(",")[1];
 }
 
 /** Where a box sits on its page, for an element over it. */
