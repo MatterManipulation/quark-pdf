@@ -25,8 +25,8 @@ import {
   type Anchor,
   type Box,
   type Comment,
+  kindOf,
   type PdfDocument,
-  PNG,
   pageOf,
   snapshotFile,
   type Version,
@@ -98,12 +98,11 @@ const textUnder = (version: Readonly<Version>, page: number, box: Box) =>
     ),
   );
 
-/** Keeps the person's picture of what they marked, when it is a PNG of a size worth keeping. */
+/** Keeps the person's picture of what they marked, when it is an image of a size worth keeping. */
 const keepSnapshot = Effect.fn(function* (id: string, picture: string | undefined) {
   if (!picture) return false;
   const bytes = Buffer.from(picture, "base64");
-  if (bytes.length > MAX_SNAPSHOT_BYTES || !PNG.every((byte, index) => bytes[index] === byte))
-    return false;
+  if (bytes.length > MAX_SNAPSHOT_BYTES || !kindOf(bytes)) return false;
   const library = yield* PdfLibrary;
   yield* io(() => mkdir(dirname(library.path(snapshotFile(id))), { recursive: true }));
   yield* io(() => writeFile(library.path(snapshotFile(id)), bytes));
@@ -116,7 +115,7 @@ export interface Commenting {
   readonly anchor: Anchor;
   readonly body: string;
   readonly by: Actor;
-  /** The marked part of the page, a base64 PNG. */
+  /** The marked part of the page, a base64 JPEG or PNG. */
   readonly snapshot?: string;
 }
 

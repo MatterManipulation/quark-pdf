@@ -60,7 +60,7 @@ export const pdfService = defineService("workspace", {
     errors: [DOCUMENT_NOT_FOUND],
     input: { ...document, following: Schema.Boolean },
   },
-  /** A comment of the person's; `snapshot` is the marked part of the page, a base64 PNG. */
+  /** A comment of the person's; `snapshot` is the marked part of the page, a base64 JPEG or PNG. */
   comment: {
     errors: [DOCUMENT_NOT_FOUND, VERSION_NOT_FOUND, PAGE_OUT_OF_RANGE, PdfIo],
     input: {

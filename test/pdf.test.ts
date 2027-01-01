@@ -145,6 +145,19 @@ it.effect("feedback answers its threads once, then each picture after its captio
     expect(caption).toMatchObject({ type: "text", text: expect.stringContaining("marked") });
     expect(picture).toEqual({ type: "image", data: DOT_PNG, mimeType: "image/png" });
     expect(rest).toEqual([]);
+    // The window's pictures are JPEGs; a PNG is one kept from before.
+    const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]).toString("base64");
+    yield* q.call(pdfService.comment, {
+      document: id,
+      version: 1,
+      anchor: { kind: "page", page: 1 },
+      body: "And here",
+      snapshot: jpeg,
+    });
+    const next = yield* q.agent.mcp("matter_pdf_feedback", { document: id });
+    expect(next.content.filter((part) => part.type === "image")).toEqual([
+      { type: "image", data: jpeg, mimeType: "image/jpeg" },
+    ]);
   }),
 );
 it.effect("nine pictured comments: feedback sends eight pictures and names the ninth", () =>
