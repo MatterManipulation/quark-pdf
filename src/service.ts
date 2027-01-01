@@ -61,7 +61,7 @@ export const pdfService = defineService("workspace", {
     errors: [DOCUMENT_NOT_FOUND],
     input: { ...document, following: Schema.Boolean },
   },
-  /** A comment of the person's; `snapshot` is the marked part of the page, a base64 PNG. */
+  /** A comment of the person's; `snapshot` is the marked part of the page, a base64 JPEG or PNG. */
   comment: {
     errors: [DOCUMENT_NOT_FOUND, VERSION_NOT_FOUND, PAGE_OUT_OF_RANGE, PdfIo],
     input: {
@@ -208,9 +208,9 @@ const readSchema = Schema.Struct({
   path: Schema.String,
   pageCount: count,
   changedFromPrevious: Schema.optionalKey(Schema.Array(pageNumber)),
-  outline: Schema.optionalKey(
-    Schema.Array(Schema.Struct({ page: pageNumber, starts: Schema.String, chars: count })),
-  ),
+  outline: Schema.optionalKey(Schema.String).annotate({
+    description: "A line a page: its number, then how its text starts.",
+  }),
   next: Schema.optionalKey(Schema.String),
   pages: Schema.optionalKey(
     Schema.Array(

@@ -1,4 +1,4 @@
-import { type RefObject, useEffect, useLayoutEffect, useState } from "react";
+import { type RefObject, useEffect, useEffectEvent, useLayoutEffect, useState } from "react";
 import type { Loaded } from "./assets.js";
 import { useAsset } from "./assets.js";
 import { loadPdf, type PDFDocumentProxy, pageSizes } from "./pdfjs.js";
@@ -15,7 +15,8 @@ export function useNear(
     const target = element.current;
     if (!target) return;
     const observer = new IntersectionObserver(
-      ([entry]) => setNear(Boolean(entry?.isIntersecting)),
+      // Come and gone between two reports, it is in one of them twice: as it is now, last.
+      (entries) => setNear(Boolean(entries.at(-1)?.isIntersecting)),
       {
         root: root.current,
         rootMargin: `${margin}px 0px`,
@@ -25,6 +26,21 @@ export function useNear(
     return () => observer.disconnect();
   }, [element, root, margin]);
   return near;
+}
+
+/** Whether `near` has held for `ms()` milliseconds, as it was asked when it
+ * began, until it no longer does. */
+export function useStayed(near: boolean, ms: () => number): boolean {
+  const [stayed, setStayed] = useState(false);
+  const wait = useEffectEvent(ms);
+  useEffect(() => {
+    const timer = near ? setTimeout(() => setStayed(true), wait()) : undefined;
+    return () => {
+      clearTimeout(timer);
+      setStayed(false);
+    };
+  }, [near]);
+  return stayed;
 }
 
 /** How wide `element` is, once it has been measured: until then, undefined,

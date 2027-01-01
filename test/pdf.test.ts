@@ -119,7 +119,8 @@ it.effect("returns an outline for long text and coded refusals for invalid pages
       ]),
     );
     const { id } = yield* q.call(pdfService.addFile, { path: file });
-    expect((yield* q.agent.call(toolsService.read, { document: id })).outline).toHaveLength(20);
+    const { outline } = yield* q.agent.call(toolsService.read, { document: id });
+    expect(outline?.split("\n")).toHaveLength(20);
     const result = yield* q.agent
       .call(toolsService.read, { document: id, pages: "99" })
       .pipe(Effect.flip);
@@ -173,6 +174,19 @@ it.effect("feedback answers its threads once, then each picture after its captio
     expect(caption).toMatchObject({ type: "text", text: expect.stringContaining("marked") });
     expect(picture).toEqual({ type: "image", data: DOT_PNG, mimeType: "image/png" });
     expect(rest).toEqual([]);
+    // The window's pictures are JPEGs; a PNG is one kept from before.
+    const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]).toString("base64");
+    yield* q.call(pdfService.comment, {
+      document: id,
+      version: 1,
+      anchor: { kind: "page", page: 1 },
+      body: "And here",
+      snapshot: jpeg,
+    });
+    const next = yield* q.agent.mcp("matter_pdf_feedback", { document: id });
+    expect(next.content.filter((part) => part.type === "image")).toEqual([
+      { type: "image", data: jpeg, mimeType: "image/jpeg" },
+    ]);
   }),
 );
 it.effect("nine pictured comments: feedback sends eight pictures and names the ninth", () =>
@@ -363,10 +377,40 @@ it.effect("an agent comment notification opens the commented older version", () 
   }),
 );
 
+it.effect("a box on a page kept as having no text is saved without reading the PDF", () =>
+  Effect.gen(function* () {
+    const q = yield* run();
+    const file = yield* fileAt(q.dataDir, [[], ["Said here"]]);
+    const { id } = yield* q.call(pdfService.addFile, { path: file });
+    const box = (page: number) =>
+      q.call(pdfService.comment, {
+        document: id,
+        version: 1,
+        anchor: { kind: "area", page, box: { x: 0, y: 0, w: 1, h: 1 } },
+        body: "Move this",
+      });
+    expect((yield* box(2)).areaText).toBe("Said here");
+    // Were it read again, the first page would say this.
+    yield* Effect.promise(async () =>
+      writeFile(
+        join(q.dataDir, `documents/${id}/v1.pdf`),
+        await makePdf([["Read again"], ["Said here"]]),
+      ),
+    );
+    expect((yield* box(1)).areaText).toBeUndefined();
+  }),
+);
 it.effect("an agent's comment on quoted text lands on the page that says it", () =>
   Effect.gen(function* () {
     const q = yield* run();
-    const file = yield* fileAt(q.dataDir, [["Revenue grew"], ["Next quarter looks good"]]);
+    const file = yield* fileAt(q.dataDir, [
+      ["Revenue grew"],
+      ["Next quarter looks good"],
+      ["The committee\u2019s \u201creport\u201d \u2014 agreed unanimously."],
+      ["Plain it's - dash text"],
+      ["The years 1990\u20131995"],
+      ["The years 1990-1995"],
+    ]);
     const { id } = yield* q.call(pdfService.addFile, { path: file });
     const thread = yield* q.agent.call(toolsService.comment, {
       document: id,
@@ -374,6 +418,24 @@ it.effect("an agent's comment on quoted text lands on the page that says it", ()
       body: "Should this say why?",
     });
     expect(thread).toMatchObject({ page: 2, on: "text" });
+    const plain = yield* q.agent.call(toolsService.comment, {
+      document: id,
+      quote: 'committee\'s "report" - agreed',
+      body: "Matches curly quotes and em-dash",
+    });
+    expect(plain).toMatchObject({ page: 3, on: "text" });
+    const curly = yield* q.agent.call(toolsService.comment, {
+      document: id,
+      quote: "it\u2019s \u2014 dash",
+      body: "Matches plain punctuation",
+    });
+    expect(curly).toMatchObject({ page: 4, on: "text" });
+    const exact = yield* q.agent.call(toolsService.comment, {
+      document: id,
+      quote: "1990-1995",
+      body: "As typed, though a page before has it with a long dash",
+    });
+    expect(exact).toMatchObject({ page: 6, on: "text" });
     const missing = yield* q.agent
       .call(toolsService.comment, { document: id, quote: "not on any page", body: "?" })
       .pipe(Effect.flip);

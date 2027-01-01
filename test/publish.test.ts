@@ -5,9 +5,13 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, it } from "@effect/vitest";
 import { startQuark } from "@matter/testing";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import Quark from "../src/index.js";
+import type { Library } from "../src/model.js";
 import { pdfService, toolsService } from "../src/service.js";
 import { makePdf, pacedByTest, toldAtOnce, withoutPalette } from "./fixtures.js";
 
@@ -193,4 +197,177 @@ it.effect("a published version's answer opens no window", () =>
     // Telling the person is never promised: a refused notification doesn't fail the save.
     expect(next).toContain("the person is told if their notifications allow it");
   }),
+);
+
+/** Runs `work` while counting every library commit up to `done`. */
+const countSaves = <A, E, R>(
+  q: Effect.Success<typeof followed>["q"],
+  done: (state: Readonly<Library>) => boolean,
+  work: Effect.Effect<A, E, R>,
+) =>
+  Effect.gen(function* () {
+    let seen = 0;
+    const ready = yield* Deferred.make<void>();
+    const watcher = yield* q
+      .until(pdfService.state, (state) => {
+        seen += 1;
+        if (seen === 1) Deferred.doneUnsafe(ready, Exit.void);
+        return seen > 1 && done(state);
+      })
+      .pipe(Effect.forkChild);
+    yield* Deferred.await(ready);
+    const result = yield* work;
+    yield* Fiber.join(watcher);
+    return { result, saves: seen - 1 };
+  });
+
+it.effect(
+  "an unchanged publish answers all threads and ends the hand-off in one save, keeping order and skips",
+  () =>
+    Effect.gen(function* () {
+      const { q, id } = yield* followed;
+      const otherFile = join(q.dataDir, "other.pdf");
+      yield* Effect.promise(async () => writeFile(otherFile, await makePdf([["Other"]])));
+      const { id: otherId } = yield* q.call(pdfService.addFile, { path: otherFile });
+      const twice = yield* q.call(pdfService.comment, {
+        document: id,
+        version: 1,
+        anchor: { kind: "version" },
+        body: "First thread",
+      });
+      const stayOpen = yield* q.call(pdfService.comment, {
+        document: id,
+        version: 1,
+        anchor: { kind: "version" },
+        body: "Keep open",
+      });
+      const stayResolved = yield* q.call(pdfService.comment, {
+        document: id,
+        version: 1,
+        anchor: { kind: "version" },
+        body: "Already resolved",
+      });
+      yield* q.call(pdfService.setStatus, { comment: stayResolved.id, status: "resolved" });
+      const otherThread = yield* q.call(pdfService.comment, {
+        document: otherId,
+        version: 1,
+        anchor: { kind: "version" },
+        body: "Another doc",
+      });
+      yield* q.call(pdfService.handOff, { document: id, seen: null, to: "matter" });
+      const notifiedBefore = q.notified.length;
+
+      const { result, saves } = yield* countSaves(
+        q,
+        (state) => state.documents.find((each) => each.id === id)?.handoff === undefined,
+        q.agent.call(toolsService.publish, {
+          document: id,
+          unchanged: true,
+          note: "Answered without changing the PDF",
+          replies: [
+            { comment: twice.id, body: "First answer", resolve: false },
+            { comment: twice.id, body: "Second answer" },
+            { comment: stayOpen.id, body: "Needs your call", resolve: false },
+            { comment: stayResolved.id, body: "Noted", resolve: false },
+            { comment: "deleted-id", body: "Gone" },
+            { comment: otherThread.id, body: "Wrong doc" },
+          ],
+        }),
+      );
+
+      expect(saves).toBe(1);
+      expect(result.resolved).toEqual([twice.id]);
+      expect(result.skipped).toEqual(["deleted-id", otherThread.id]);
+      const state = yield* q.read(pdfService.state);
+      expect(state.documents.find((each) => each.id === id)?.handoff).toBeUndefined();
+      expect(q.notified).toHaveLength(notifiedBefore + 1);
+      const keptTwice = state.comments.find((each) => each.id === twice.id);
+      expect(keptTwice?.replies.map((each) => each.body)).toEqual([
+        "First answer",
+        "Second answer",
+      ]);
+      expect(keptTwice?.replies[0]?.id).not.toBe(keptTwice?.replies[1]?.id);
+      expect(keptTwice?.replies.every((each) => Boolean(each.at))).toBe(true);
+      expect(keptTwice).toMatchObject({ status: "resolved", resolvedIn: 1 });
+      expect(keptTwice?.resolvedAt).toEqual(expect.any(String));
+      const keptOpen = state.comments.find((each) => each.id === stayOpen.id);
+      expect(keptOpen).toMatchObject({ status: "open", replies: [{ body: "Needs your call" }] });
+      expect(keptOpen?.resolvedAt).toBeUndefined();
+      const keptResolved = state.comments.find((each) => each.id === stayResolved.id);
+      expect(keptResolved).toMatchObject({
+        status: "resolved",
+        resolvedIn: 1,
+        replies: [{ body: "Noted" }],
+      });
+      expect(state.comments.find((each) => each.id === otherThread.id)?.replies).toEqual([]);
+    }),
+);
+
+it.effect(
+  "publishing a new version saves its answers in one write, and reply with resolve saves once",
+  () =>
+    Effect.gen(function* () {
+      const { q, id, rebuild } = yield* followed;
+      yield* q.call(pdfService.setFollowing, { document: id, following: false });
+      const first = yield* q.call(pdfService.comment, {
+        document: id,
+        version: 1,
+        anchor: { kind: "version" },
+        body: "One",
+      });
+      const second = yield* q.call(pdfService.comment, {
+        document: id,
+        version: 1,
+        anchor: { kind: "version" },
+        body: "Two",
+      });
+      const third = yield* q.call(pdfService.comment, {
+        document: id,
+        version: 1,
+        anchor: { kind: "version" },
+        body: "Three",
+      });
+      const replyRun = yield* countSaves(
+        q,
+        (state) => state.comments.find((each) => each.id === first.id)?.status === "resolved",
+        q.agent.call(toolsService.reply, {
+          comment: first.id,
+          body: "Fixed early",
+          resolve: true,
+        }),
+      );
+      expect(replyRun.saves).toBe(1);
+      expect(replyRun.result).toMatchObject({
+        comment: first.id,
+        reply: expect.any(String),
+        status: "resolved",
+        replies: 1,
+      });
+
+      yield* rebuild("Second");
+      const pubRun = yield* countSaves(
+        q,
+        (state) => state.comments.find((each) => each.id === third.id)?.status === "resolved",
+        q.agent.call(toolsService.publish, {
+          document: id,
+          note: "Updated",
+          replies: [
+            { comment: second.id, body: "Done two" },
+            { comment: third.id, body: "Done three" },
+          ],
+        }),
+      );
+      // One save for the new version, one for all its answers.
+      expect(pubRun.saves).toBe(2);
+      expect(pubRun.result.resolved).toEqual([second.id, third.id]);
+      const state = yield* q.read(pdfService.state);
+      expect(state.comments.find((each) => each.id === second.id)).toMatchObject({
+        status: "resolved",
+        resolvedIn: 2,
+      });
+      expect(state.comments.find((each) => each.id === third.id)).toMatchObject({
+        status: "resolved",
+        resolvedIn: 2,
+      });
+    }),
 );
