@@ -52,8 +52,13 @@ function passageOf(text: string, words: readonly RegExp[]): string | undefined {
     if (!best || end - start < best.end - best.start) best = { start, end };
   }
   if (!best) return undefined;
-  const part = (from: number, to: number) =>
-    `${from > 0 ? "…" : ""}${text.slice(Math.max(0, from), to).replace(/\s+/g, " ").trim()}${to < text.length ? "…" : ""}`;
+  // Never half a surrogate pair at either edge.
+  const part = (from: number, to: number) => {
+    const whole = text
+      .slice(Math.max(0, from), to)
+      .replace(/^[\uDC00-\uDFFF]|[\uD800-\uDBFF]$/g, "");
+    return `${from > 0 ? "…" : ""}${whole.replace(/\s+/g, " ").trim()}${to < text.length ? "…" : ""}`;
+  };
   const { start, end } = best;
   return end - start <= TOGETHER
     ? part(start - AROUND, end + AROUND)

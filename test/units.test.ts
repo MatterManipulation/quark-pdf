@@ -117,6 +117,11 @@ test("a find shows where its words are nearest, and both ends when they are far 
   const apart = passage(`first ${"x ".repeat(400)}second`, "second first") ?? "";
   expect(apart).toMatch(/^first [x ]+… …[x ]+second$/);
   expect(apart.length).toBeLessThan(400);
+  // Neither edge falls inside a character of two code units.
+  for (const pad of ["", "x"])
+    expect(passage(`${"📚".repeat(90)}${pad}boiler${pad}${"📚".repeat(90)}`, "boiler")).not.toMatch(
+      /\p{Surrogate}/u,
+    );
 });
 
 test("a find on thousands of pages fits its bytes: passages first, then the pages' numbers", () => {
