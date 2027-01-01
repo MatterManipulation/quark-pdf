@@ -6,7 +6,7 @@ import { createCanvas, DOMMatrix, ImageData, loadImage, Path2D } from "@napi-rs/
 import { PDFDocument, PDFName } from "pdf-lib";
 import { afterEach, expect, test, vi } from "vitest";
 import quark from "../quark.json" with { type: "json" };
-import { drawPages } from "../ui/pdfjs.js";
+import { drawPages, loadPdf } from "../ui/pdfjs.js";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -46,15 +46,24 @@ test.each(Object.entries(SCANS))("a scan saved as %s is drawn", async (filter, s
     pdf.context.register(pdf.context.stream("q 16 0 0 16 0 0 cm /Scan Do Q")),
   );
   const bytes = await pdf.save();
-  vi.stubGlobal("fetch", async () => new Response(new Uint8Array(bytes)));
   // Matter serves what quark.json carries under ./files/, beside the window's code.
   const files = pathToFileURL("ui/files/").href;
   const read = fs.readFile;
-  vi.spyOn(fs, "readFile").mockImplementation((async (path: string) => {
+  const decoder = async (path: string) => {
     const carried = quark.files.find((file) => path === files + basename(file));
     if (!carried) throw new Error(`${path} isn't carried`);
+    // Another PDF, open until now, is closed while the scan waits for its decoder.
+    await other.loadingTask.destroy();
     return read(carried);
-  }) as typeof read);
+  };
+  // pdf.js reads a decoder itself, or has an open document's page read it: with fs in Node.
+  vi.spyOn(fs, "readFile").mockImplementation(decoder as typeof read);
+  vi.stubGlobal(
+    "fetch",
+    async (url: string) =>
+      new Response(new Uint8Array(url.startsWith(files) ? await decoder(url) : bytes)),
+  );
+  const other = await loadPdf(`file:///other-${filter}.pdf`);
   const [drawing = ""] = await drawPages("file:///scan.pdf", [1], 16, new AbortController().signal);
   const context = createCanvas(16, 16).getContext("2d");
   context.drawImage(await loadImage(Buffer.from(drawing, "base64")), 0, 0);

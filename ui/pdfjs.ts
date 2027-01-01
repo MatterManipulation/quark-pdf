@@ -29,7 +29,7 @@ export function loadPdf(url: string): Promise<PDFDocumentProxy> {
       return response.arrayBuffer();
     })
     .then((data) => {
-      task = getDocument({ data: new Uint8Array(data), wasmUrl: DECODERS, verbosity: 0 });
+      task = getDocument({ data: new Uint8Array(data), ...DECODERS, verbosity: 0 });
       return task.promise;
     });
   open.set(url, { pdf, close: () => void task?.destroy() });
@@ -65,7 +65,7 @@ async function readOnce<A>(
   if (!response.ok) throw new Error("The PDF's file couldn't be read.");
   const task = getDocument({
     data: new Uint8Array(await response.arrayBuffer()),
-    wasmUrl: DECODERS,
+    ...DECODERS,
     verbosity: 0,
   });
   const stop = () => void task.destroy();
@@ -78,10 +78,14 @@ async function readOnce<A>(
   }
 }
 
-/** Where pdf.js asks for its decoders of the images scans are saved as (JPEG
- * 2000; fax and JBIG2), each with the first such image: files of the package
- * (`files` in quark.json). */
-const DECODERS = new URL("./files/", import.meta.url).href;
+/** Where pdf.js reads its decoders of the images scans are saved as (JPEG 2000;
+ * fax and JBIG2), each with the first such image: files of the package (`files`
+ * in quark.json). It fetches them itself: by default it asks through any open
+ * document, and were that one closed first, no scan would ever be drawn. */
+const DECODERS = {
+  wasmUrl: new URL("./files/", import.meta.url).href,
+  useWorkerFetch: true,
+};
 
 /** Draws `page` `width` pixels wide on a canvas of its own. */
 async function drawn(pdf: PDFDocumentProxy, number: number, width: number, immediate = false) {
