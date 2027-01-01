@@ -6,7 +6,7 @@ import { Pages } from "../ui/Pages.js";
 import type { PDFDocumentProxy } from "../ui/pdfjs.js";
 import { useZoom } from "../ui/zoom.js";
 
-vi.mock("pdfjs-dist", () => ({}));
+vi.mock("pdfjs-dist", () => ({ PDFDataRangeTransport: class {}, TextLayer: class {} }));
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
   true;
