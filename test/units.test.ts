@@ -8,8 +8,10 @@ import {
   handOffMessage,
   summaryOf,
 } from "../src/feedback.js";
+import { findIn } from "../src/finding.js";
 import type { Comment, PdfDocument } from "../src/model.js";
 import { outlineOf } from "../src/outline.js";
+import { jsonBytes } from "../src/paging.js";
 import { findQuote, mergeLines, type TextRun, textIn } from "../src/quotes.js";
 import { pagesIn } from "../src/ranges.js";
 import { repairText } from "../src/text.js";
@@ -89,6 +91,50 @@ test("a range of pages", () => {
   expect(pagesIn("9-20", 10)).toEqual([9, 10]);
   expect(pagesIn("11", 10)).toBeUndefined();
   expect(pagesIn("two", 10)).toBeUndefined();
+});
+
+/** What a find of `words` shows of a one-page text, if it has them. */
+const passage = (text: string, words: string) =>
+  findIn([text], [1], words, 60_000).found[0]?.passage;
+
+test("words are found in any order, as a PDF may break or space them", () => {
+  const page = `${"Before. ".repeat(40)}Staff wore coats when the boi-\nler at Har row Street failed.${" After.".repeat(40)}`;
+  expect(passage(page, "“Harrow street” BOILER")).toMatch(
+    /^….* Staff wore coats when the boi- ler at Har row Street failed\. .*…$/,
+  );
+  expect(passage(page, "Harrow fire")).toBeUndefined();
+  expect(passage("The committee’s well-\nknown (1,312) readers", "committee's wellknown")).toBe(
+    "The committee’s well- known (1,312) readers",
+  );
+  expect(passage("第3章 図書館\n委員会", "図書館委員会")).toBe("第3章 図書館 委員会");
+  expect(passage("Page 17 of 20", "page 7")).toBeUndefined();
+  expect(passage("Any text", "—")).toBeUndefined();
+});
+
+test("a find shows where its words are nearest, and both ends when they are far apart", () => {
+  const near = passage(`Harrow ${"x ".repeat(200)}the boiler at Harrow`, "harrow boiler");
+  expect(near).toMatch(/^…[x ]+the boiler at Harrow$/);
+  const apart = passage(`first ${"x ".repeat(400)}second`, "second first") ?? "";
+  expect(apart).toMatch(/^first [x ]+… …[x ]+second$/);
+  expect(apart.length).toBeLessThan(400);
+});
+
+test("a find on thousands of pages fits its bytes: passages first, then the pages' numbers", () => {
+  const common = Array.from({ length: 40 }, () => "図書館 委員会");
+  const few = findIn(common, [2, 3, ...common.map((_, n) => n + 1).slice(3)], "図書館", 60_000);
+  expect(few.found).toHaveLength(30);
+  expect(few.more).toContain("of 9 more pages that have them: 32-40.");
+  // Every other of 20,000 pages, its passage at its longest and dearest to send.
+  const heavy = `図書館${'"\\図'.repeat(300)}委員会`;
+  const texts = Array.from({ length: 20_000 }, (_, n) => (n % 2 ? heavy : ""));
+  const every = texts.map((_, n) => n + 1);
+  const many = findIn(texts, every, "図書館 委員会", 60_000);
+  expect(jsonBytes(many)).toBeLessThanOrEqual(61_000);
+  expect(many.found[0]?.page).toBe(2);
+  const next = (many.found.at(-1)?.page ?? 0) + 2;
+  expect(many.more).toContain(`that have them: ${next}, ${next + 2}, `);
+  expect(many.more).toContain(`, and others from ${next + 2000} on.`);
+  expect(many.searched).toMatch(/^20000 pages, 10000 with no text to find: matter_pdf_look /);
 });
 
 test("text a PDF's map got wrong reads right", () => {

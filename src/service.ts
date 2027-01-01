@@ -222,6 +222,10 @@ const readSchema = Schema.Struct({
       }),
     ),
   ),
+  found: Schema.optionalKey(
+    Schema.Array(Schema.Struct({ page: pageNumber, passage: Schema.String })),
+  ),
+  searched: Schema.optionalKey(Schema.String),
   more: Schema.optionalKey(Schema.String),
 });
 const publishSchema = Schema.Struct({
@@ -324,6 +328,12 @@ export const toolsService = defineService("tools", {
       pages: Schema.optionalKey(range).annotate({
         description: 'A range of pages, such as "1-3, 6".',
       }),
+      find: Schema.optionalKey(
+        given(200, {
+          description:
+            "Words to find: every page that has them all, in any order, with the passage where they are nearest. matter_pdf_comment finds its own quote.",
+        }),
+      ),
     },
     output: readSchema,
     errors: [DOCUMENT_NOT_FOUND, VERSION_NOT_FOUND, PAGES_NOT_FOUND, PdfIo],
@@ -331,7 +341,7 @@ export const toolsService = defineService("tools", {
     tool: {
       title: "Read a version's text",
       description:
-        "The text of a version's pages (the latest unless `version`), and its PDF's path. Without `pages`, a long document answers with an outline to choose pages from.",
+        "A version's text, and its PDF's path: the `pages` asked for, or, with `find`, every page that says something and where. With neither, a long document answers with an outline to choose pages from.",
       read: true,
     },
   },
