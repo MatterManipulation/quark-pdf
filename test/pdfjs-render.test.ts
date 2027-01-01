@@ -1,8 +1,20 @@
 // Real pdf.js with its optional Node canvas, rather than jsdom's canvas stub.
+import { pathToFileURL } from "node:url";
 import { createCanvas, DOMMatrix, ImageData, loadImage, Path2D } from "@napi-rs/canvas";
 import { PDFDocument, PDFName, rgb, StandardFonts } from "pdf-lib";
 import { afterEach, expect, test, vi } from "vitest";
+import quark from "../quark.json" with { type: "json" };
 import type { PDFDocumentProxy } from "../ui/pdfjs.js";
+
+// The files the package carries, as they are; Node runs the worker's here.
+vi.mock("../ui/carried-pdfjs.js", () => ({
+  pdfjs: async () => {
+    const [library = "", worker] = quark.files.map((file) => pathToFileURL(file).href);
+    const pdfjs = await import(library);
+    pdfjs.GlobalWorkerOptions.workerSrc = worker;
+    return pdfjs;
+  },
+}));
 
 afterEach(() => {
   vi.unstubAllGlobals();

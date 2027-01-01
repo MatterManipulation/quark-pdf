@@ -5,30 +5,31 @@ import type { PDFDataRangeTransport } from "pdfjs-dist";
 import { afterEach, expect, test, vi } from "vitest";
 import { drawPages, loadPdf, thumbnail } from "../ui/pdfjs.js";
 
-vi.mock("pdfjs-dist/build/pdf.worker.mjs", () => ({}));
-vi.mock("pdfjs-dist", () => ({
-  PDFDataRangeTransport: class {},
-  getDocument: ({ data, range }: { data: Uint8Array; range?: PDFDataRangeTransport }) => ({
-    // A document read by spans waits for its first, as pdf.js does, for good
-    // if it never comes.
-    promise: range
-      ? waitingFor(range)
-      : Promise.resolve({
-          getPage: async () => ({
-            getViewport: ({ scale }: { scale: number }) => ({
-              width: 612 * scale,
-              height: 792 * scale,
+vi.mock("../ui/carried-pdfjs.js", () => ({
+  pdfjs: async () => ({
+    PDFDataRangeTransport: class {},
+    getDocument: ({ data, range }: { data: Uint8Array; range?: PDFDataRangeTransport }) => ({
+      // A document read by spans waits for its first, as pdf.js does, for good
+      // if it never comes.
+      promise: range
+        ? waitingFor(range)
+        : Promise.resolve({
+            getPage: async () => ({
+              getViewport: ({ scale }: { scale: number }) => ({
+                width: 612 * scale,
+                height: 792 * scale,
+              }),
+              render: ({ canvas }: { canvas: HTMLCanvasElement }) => {
+                canvas.dataset.bytes = [...data].join("");
+                return {
+                  promise: Promise.resolve(),
+                  _internalRenderTask: { _useRequestAnimationFrame: true },
+                };
+              },
             }),
-            render: ({ canvas }: { canvas: HTMLCanvasElement }) => {
-              canvas.dataset.bytes = [...data].join("");
-              return {
-                promise: Promise.resolve(),
-                _internalRenderTask: { _useRequestAnimationFrame: true },
-              };
-            },
           }),
-        }),
-    destroy: async () => undefined,
+      destroy: async () => undefined,
+    }),
   }),
 }));
 

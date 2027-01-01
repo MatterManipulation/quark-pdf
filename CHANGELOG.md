@@ -12,6 +12,8 @@
 - Keys chosen for Open a PDF… work while typing a comment.
 - Reading through a long scanned PDF no longer fills memory: each page is let go once it is out of view, and all of them when the document is closed.
 
+- A phone loads Matter sooner, as what draws PDFs is loaded only once one is shown. Pages with many fonts scroll more smoothly, except in Matter's iPhone app.
+
 - Agents can see PDF pages while Matter's window is covered, minimised or hidden, with the same annotations and layers as when it is shown.
 
 - Approval lines keep long or multiline document names on one line with the handback, version and answer clauses intact.

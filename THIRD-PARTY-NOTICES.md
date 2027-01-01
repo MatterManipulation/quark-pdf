@@ -50,7 +50,7 @@ SOFTWARE.
 
 ## pdf.js
 
-PDF bundles pdf.js (https://github.com/mozilla/pdf.js, pdfjs-dist 6.5.438), its worker included, into its window and its backend. The text layer's styles in `ui/styles/document.css` (`.textLayer`) are adapted from pdf.js's `web/pdf_viewer.css`.
+PDF carries pdf.js (https://github.com/mozilla/pdf.js, pdfjs-dist 6.5.438), its worker included, as files its window loads, and bundles it into its backend. The text layer's styles in `ui/styles/document.css` (`.textLayer`) are adapted from pdf.js's `web/pdf_viewer.css`.
 
 Copyright Mozilla Foundation. Licensed under the Apache License, Version 2.0:
 

@@ -1,9 +1,6 @@
-// pdf.js in the window: it parses on the window's own thread, with the
-// worker's code bundled in, as the build carries no worker file to load.
-import { getDocument, PDFDataRangeTransport, type PDFDocumentProxy } from "pdfjs-dist";
-import * as worker from "pdfjs-dist/build/pdf.worker.mjs";
-
-(globalThis as { pdfjsWorker?: unknown }).pdfjsWorker = worker;
+// The PDFs the window draws, read with pdf.js.
+import type { PDFDataRangeTransport, PDFDocumentProxy } from "pdfjs-dist";
+import { pdfjs } from "./carried-pdfjs.js";
 
 export type { PDFDocumentProxy };
 
@@ -20,23 +17,23 @@ const REST_MOST = 30_000_000;
 const AGAIN_MS = 2_000;
 const AGAIN_MOST_MS = 10_000;
 
-/** A version's file, `length` bytes long, read by the spans pdf.js asks for
- * until `stop`. pdf.js can't be told a span failed, and would wait for it for
- * good, so one that won't come stops the document. */
-class Spans extends PDFDataRangeTransport {
+/** A version's file, read by the spans pdf.js asks `range` for until `stop`.
+ * pdf.js can't be told a span failed, and would wait for it for good, so one
+ * that won't come stops the document. */
+class Spans {
   /** Whether the document is open: a span lost with the connection is asked
    * again from then on, so its page fills in once the connection is back. */
   isOpen = false;
 
   constructor(
     readonly url: string,
-    length: number,
+    readonly range: PDFDataRangeTransport,
     readonly stop: AbortController,
   ) {
-    super(length, null);
+    range.requestDataRange = (begin, end) => void this.read(begin, end);
   }
 
-  override async requestDataRange(begin: number, end: number, wait = AGAIN_MS) {
+  async read(begin: number, end: number, wait = AGAIN_MS) {
     const { signal } = this.stop;
     let bytes: ArrayBuffer;
     try {
@@ -54,10 +51,10 @@ class Spans extends PDFDataRangeTransport {
     } catch {
       if (!this.isOpen) this.stop.abort();
       const next = Math.min(wait * 2, AGAIN_MOST_MS);
-      if (!signal.aborted) setTimeout(() => this.requestDataRange(begin, end, next), wait);
+      if (!signal.aborted) setTimeout(() => this.read(begin, end, next), wait);
       return;
     }
-    if (!signal.aborted) this.onDataRange(begin, new Uint8Array(bytes));
+    if (!signal.aborted) this.range.onDataRange(begin, new Uint8Array(bytes));
   }
 }
 
@@ -82,12 +79,22 @@ function readPdf<A>(
 ): Promise<A> {
   const { signal } = stop;
   const read = async () => {
-    const spans = length > WHOLE_MOST ? new Spans(url, length, stop) : undefined;
+    const whole = length > WHOLE_MOST ? undefined : readWhole(url, signal);
+    const [{ getDocument, PDFDataRangeTransport, worker }, data] = await Promise.all([
+      pdfjs(),
+      whole,
+    ]);
+    const spans = data ? undefined : new Spans(url, new PDFDataRangeTransport(length, null), stop);
     const source = spans
-      ? { range: spans, rangeChunkSize: SPAN, disableStream: true, disableAutoFetch: !readsRest }
-      : { data: await readWhole(url, signal) };
+      ? {
+          range: spans.range,
+          rangeChunkSize: SPAN,
+          disableStream: true,
+          disableAutoFetch: !readsRest,
+        }
+      : { data };
     signal.throwIfAborted();
-    const task = getDocument({ ...source, verbosity: 0 });
+    const task = getDocument({ ...source, worker, verbosity: 0 });
     signal.addEventListener("abort", () => void task.destroy());
     return use(await task.promise, () => {
       if (spans) spans.isOpen = true;
