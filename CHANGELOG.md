@@ -28,6 +28,7 @@
 - PDF has a page-and-pen icon and named icon controls. **Open a PDF** sits at the library’s head.
 - The picture of what you mark is several times smaller, so an agent sees eight marked places in one read where a scan's took eight.
 - Each cover shows version, date and handoff status beneath it. A first version reads **New**; **Stop waiting** has its own row in narrow sidebars.
+- The page being read stays in view as the sidebar or the window is resized, and as **Compare** is switched on or off, as when zooming.
 - Agent comments, replies and versions name the agent that wrote them. A handoff is one line in the conversation.
 - The library reads and draws a document's cover as you come near it, not every cover at once: a large library opens in about the time a small one does.
 - The document toolbar stays on one row in narrow windows, with marking tools as icons and the hand-off button named.
