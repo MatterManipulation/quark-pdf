@@ -26,6 +26,7 @@
 - A document can be held beside a Code thread, or wherever a quark holds items: its latest version's pages at the width it has, following each new one, with a press to open it in PDF. An agent shows the one it made there by its id; the picker finds documents by title or file name.
 - Agents find words in a PDF of any length in one call: every page that has them, with the passage.
 - A held document keeps its **New version** mark until a page of its latest version is drawn, including when the holder switches documents.
+- Pages scanned to JPEG 2000, fax or JBIG2 images are drawn, in the window, on covers and for agents; they were blank. So are the words some older TeX PDFs draw with fax images of their letters.
 
 - **Hand to** tells the agent that made the document, in its own conversation (a Code thread's, a project's, Matter's), and names it; a PDF you added goes to Matter's agent. An agent that is gone is said, and Matter's agent is offered instead. An agent outside Matter is named as one, reads your comments only if it asks again, and has Matter's agent offered beside it.
 - A box drawn on a scanned page is saved without reading the whole PDF again.

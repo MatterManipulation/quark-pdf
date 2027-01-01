@@ -94,7 +94,7 @@ function readPdf<A>(
         }
       : { data };
     signal.throwIfAborted();
-    const task = getDocument({ ...source, worker, verbosity: 0 });
+    const task = getDocument({ ...source, worker, ...DECODERS, verbosity: 0 });
     signal.addEventListener("abort", () => void task.destroy());
     return use(await task.promise, () => {
       if (spans) spans.isOpen = true;
@@ -171,6 +171,15 @@ async function readOnce<A>(
     stop.abort();
   }
 }
+
+/** Where pdf.js reads its decoders of the images scans are saved as (JPEG 2000;
+ * fax and JBIG2), each with the first such image: files of the package (`files`
+ * in quark.json). It fetches them itself: by default it asks through any open
+ * document, and were that one closed first, no scan would ever be drawn. */
+const DECODERS = {
+  wasmUrl: new URL("./files/", import.meta.url).href,
+  useWorkerFetch: true,
+};
 
 /** Draws `page` `width` pixels wide on a canvas of its own. */
 async function drawn(pdf: PDFDocumentProxy, number: number, width: number, immediate = false) {
