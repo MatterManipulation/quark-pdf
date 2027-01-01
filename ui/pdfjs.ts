@@ -209,9 +209,11 @@ const PNG_MOST = 1_500_000;
 /** Pages of the PDF at `url`, each drawn `width` pixels wide on white, as
  * base64 images: PNG, crisp for text, or JPEG for a page too heavy for one.
  * Read from the bytes there as it is asked, never from a copy kept for its
- * link, as a draft is rebuilt at the same path; `signal` stops it. */
+ * link, as a draft is rebuilt at the same path; a version gives its `length`
+ * in bytes (`readPdf`). `signal` stops it. */
 export function drawPages(
   url: string,
+  length: number | undefined,
   pages: readonly number[],
   width: number,
   signal: AbortSignal,
@@ -230,5 +232,5 @@ export function drawPages(
     }
     return images;
   };
-  return readOnce(url, undefined, draw, signal);
+  return readOnce(url, length, draw, signal);
 }

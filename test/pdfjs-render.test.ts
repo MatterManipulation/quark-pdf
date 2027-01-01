@@ -57,7 +57,7 @@ test("drawPages returns display pixels without animation frames or timers", asyn
   const stop = new AbortController();
   try {
     const images = await Promise.race([
-      drawPages("file:///pages.pdf", [1, 2], 32, stop.signal),
+      drawPages("file:///pages.pdf", undefined, [1, 2], 32, stop.signal),
       frame,
     ]);
     const pixels = [];

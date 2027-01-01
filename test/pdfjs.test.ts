@@ -46,8 +46,8 @@ test("a draft rebuilt at the same path is drawn as it is now", async () => {
   const builds = [new Uint8Array([1]), new Uint8Array([2])];
   vi.stubGlobal("fetch", async () => new Response(builds.shift()));
   const url = "file:///work/draft.pdf";
-  expect(await drawPages(url, [1], 800, new AbortController().signal)).toEqual(["1"]);
-  expect(await drawPages(url, [1], 800, new AbortController().signal)).toEqual(["2"]);
+  expect(await drawPages(url, undefined, [1], 800, new AbortController().signal)).toEqual(["1"]);
+  expect(await drawPages(url, undefined, [1], 800, new AbortController().signal)).toEqual(["2"]);
 });
 
 test("a library's covers stay drawn, the sixty-four asked for last", async () => {
@@ -79,6 +79,8 @@ test("a version that can't be read as it opens fails, and is read anew the next 
     await expect(loadPdf(url, 5_000_000), name).rejects.toThrow();
     await expect(loadPdf(url, 5_000_000), name).rejects.toThrow();
     await expect(thumbnail(url, 5_000_000, 120), name).rejects.toThrow();
-    expect(fetched, name).toHaveBeenCalledTimes(3);
+    const { signal } = new AbortController();
+    await expect(drawPages(url, 5_000_000, [1], 800, signal), name).rejects.toThrow();
+    expect(fetched, name).toHaveBeenCalledTimes(4);
   }
 });

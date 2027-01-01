@@ -8,7 +8,7 @@ import * as Effect from "effect/Effect";
 import * as Ref from "effect/Ref";
 import { PAGES_NOT_DRAWN, PAGES_UNAVAILABLE } from "./errors.js";
 import { PNG } from "./model.js";
-import { pagesService } from "./service.js";
+import { type PageDrawing, pagesService } from "./service.js";
 
 /** How long a drawing waits for Matter's window to draw it. */
 const DRAW_TIMEOUT = "20 seconds";
@@ -55,22 +55,22 @@ export const makeDrawing = Effect.gen(function* () {
       return answer ? Effect.asVoid(how(answer)) : Effect.void;
     });
 
-  /** Draws `pages` of the PDF at `file`, `width` pixels wide. */
-  const draw = Effect.fn(function* (file: string, pages: readonly number[], width: number) {
+  /** Draws the pages `asked` for. */
+  const draw = Effect.fn(function* (asked: Omit<PageDrawing, "id">) {
     const id = randomUUID();
     const answer = yield* Deferred.make<readonly DrawnPage[], PAGES_NOT_DRAWN>();
     return yield* Effect.acquireUseRelease(
       Effect.andThen(
         Ref.update(waiting, (all) => new Map(all).set(id, answer)),
         state.change((draft) => {
-          draft.drawings.push({ id, file, pages: [...pages], width });
+          draft.drawings.push({ ...asked, id, pages: [...asked.pages] });
         }),
       ),
       () =>
         Deferred.await(answer).pipe(
           Effect.timeoutOrElse({
             duration: DRAW_TIMEOUT,
-            orElse: () => Effect.fail(new PAGES_UNAVAILABLE({ file })),
+            orElse: () => Effect.fail(new PAGES_UNAVAILABLE({ file: asked.file })),
           }),
         ),
       () =>

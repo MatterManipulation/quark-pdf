@@ -273,7 +273,7 @@ test("a drawing that goes before it is drawn stops, and answers nothing", async 
   });
   const started: { signal: AbortSignal; finish(images: string[]): void }[] = [];
   vi.mocked(drawPages).mockImplementation(
-    (_url, _pages, _width, signal) =>
+    (_url, _length, _pages, _width, signal) =>
       new Promise((resolve) => started.push({ signal, finish: resolve })),
   );
   await draw(run, { view: "library", params: {} }, "Controller");

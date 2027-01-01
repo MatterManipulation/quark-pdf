@@ -99,10 +99,12 @@ export const pdfService = defineService("workspace", {
   /** The person looked at `version`. */
   seen: { errors: [DOCUMENT_NOT_FOUND], input: { ...document, version } },
 });
-/** Pages an agent asked to see: the version's file, its pages, and how wide to draw them. */
+/** Pages an agent asked to see: their file, its length in bytes when it is a
+ * version's, which never changes, the pages, and how wide to draw them. */
 export const pageDrawingSchema = Schema.Struct({
   id: Schema.String,
   file: Schema.String,
+  bytes: Schema.optionalKey(Schema.Finite),
   pages: Schema.Array(Schema.Finite),
   width: Schema.Finite,
 });
