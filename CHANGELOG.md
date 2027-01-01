@@ -8,8 +8,6 @@
 
 - Keys chosen for Open a PDF… work while typing a comment.
 
-- The library reads and draws a document's cover as you come near it, not every cover at once: a large library opens in about the time a small one does.
-
 - Agents can see PDF pages while Matter's window is covered, minimised or hidden, with the same annotations and layers as when it is shown.
 
 - Approval lines keep long or multiline document names on one line with the handback, version and answer clauses intact.
@@ -25,5 +23,6 @@
 - PDF has a page-and-pen icon and named icon controls. **Open a PDF** sits at the library’s head.
 - Each cover shows version, date and handoff status beneath it. A first version reads **New**; **Stop waiting** has its own row in narrow sidebars.
 - Agent comments, replies and versions name the agent that wrote them. A handoff is one line in the conversation.
+- The library reads and draws a document's cover as you come near it, not every cover at once: a large library opens in about the time a small one does.
 - The document toolbar stays on one row in narrow windows, with marking tools as icons and the hand-off button named.
 - Enter sends a comment or reply; Shift+Enter starts a new line.
