@@ -343,6 +343,8 @@ it.effect("an agent's comment on quoted text lands on the page that says it", ()
       ["Next quarter looks good"],
       ["The committee\u2019s \u201creport\u201d \u2014 agreed unanimously."],
       ["Plain it's - dash text"],
+      ["The years 1990\u20131995"],
+      ["The years 1990-1995"],
     ]);
     const { id } = yield* q.call(pdfService.addFile, { path: file });
     const thread = yield* q.agent.call(toolsService.comment, {
@@ -363,6 +365,12 @@ it.effect("an agent's comment on quoted text lands on the page that says it", ()
       body: "Matches plain punctuation",
     });
     expect(curly).toMatchObject({ page: 4, on: "text" });
+    const exact = yield* q.agent.call(toolsService.comment, {
+      document: id,
+      quote: "1990-1995",
+      body: "As typed, though a page before has it with a long dash",
+    });
+    expect(exact).toMatchObject({ page: 6, on: "text" });
     const missing = yield* q.agent
       .call(toolsService.comment, { document: id, quote: "not on any page", body: "?" })
       .pipe(Effect.flip);
