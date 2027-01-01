@@ -21,8 +21,8 @@
 - **Hand to** tells the agent that made the document, in its own conversation (a Code thread's, a project's, Matter's), and names it; a PDF you added goes to Matter's agent. An agent that is gone is said, and Matter's agent is offered instead. An agent outside Matter is named as one, reads your comments only if it asks again, and has Matter's agent offered beside it.
 
 - PDF has a page-and-pen icon and named icon controls. **Open a PDF** sits at the library’s head.
-- Each cover shows version, date and handoff status beneath it. A first version reads **New**; **Stop waiting** has its own row in narrow sidebars.
 - The picture of what you mark is several times smaller, so an agent sees eight marked places in one read where a scan's took eight.
+- Each cover shows version, date and handoff status beneath it. A first version reads **New**; **Stop waiting** has its own row in narrow sidebars.
 - Agent comments, replies and versions name the agent that wrote them. A handoff is one line in the conversation.
 - The document toolbar stays on one row in narrow windows, with marking tools as icons and the hand-off button named.
 - Enter sends a comment or reply; Shift+Enter starts a new line.
