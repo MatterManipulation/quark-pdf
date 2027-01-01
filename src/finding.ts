@@ -4,7 +4,7 @@ import { rangeOf } from "./ranges.js";
 /** The most pages a find shows a passage of; it names the others. */
 const PASSAGES_MOST = 30;
 /** How much of a page is shown either side of a word, in characters. */
-const AROUND = 120;
+const AROUND = 100;
 
 /** Hyphens and quote marks, which a PDF or an agent may have in a word, or not. */
 const MARK = "[\\u00ad\\-‐-―'\"‘-‟]";

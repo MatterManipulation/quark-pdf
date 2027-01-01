@@ -326,14 +326,12 @@ export const toolsService = defineService("tools", {
       document: documentRef,
       version: versionRef,
       pages: Schema.optionalKey(range).annotate({
-        description: 'A range of pages, such as "1-3, 6".',
+        description: 'Such as "1-3, 6".',
       }),
-      find: Schema.optionalKey(
-        given(200, {
-          description:
-            "Words to find, even inside others: answers each page with them all, and where.",
-        }),
-      ),
+      find: Schema.optionalKey(Schema.String.check(Schema.isMaxCodePoints(200))).annotate({
+        description:
+          "Finds pages with all these words, even inside others. Never for a quote to comment on: matter_pdf_comment finds it.",
+      }),
     },
     output: readSchema,
     errors: [DOCUMENT_NOT_FOUND, VERSION_NOT_FOUND, PAGES_NOT_FOUND, PdfIo],
@@ -341,7 +339,7 @@ export const toolsService = defineService("tools", {
     tool: {
       title: "Read a version's text",
       description:
-        "The text of a version's pages (the latest unless `version`), and its PDF's path. Without `pages` or `find`, a long document answers with an outline to choose pages from.",
+        "A version's text, and its PDF's path. Without `pages` or `find`, a long document answers with an outline.",
       read: true,
     },
   },
