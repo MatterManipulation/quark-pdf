@@ -9,17 +9,29 @@ import {
   useUnreached,
 } from "@matter/sdk/window";
 import { Button, ConfirmModal, Pill, ProblemNotice, Tooltip } from "@matter/ui";
-import { type CSSProperties, useEffect, useEffectEvent, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  type RefObject,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from "react";
 import { handoffLine, handoffState, type PdfDocument } from "../src/model.js";
 import { pdfService } from "../src/service.js";
 import { useAsset } from "./assets.js";
 import { usePdfDrop } from "./dropping.js";
+import { useNear, useStayed } from "./hooks.js";
 import { LiveDot, OpenPdfIcon, PlusIcon, TrashIcon } from "./icons.js";
 import { thumbnail } from "./pdfjs.js";
 import type { views } from "./views.js";
 import { When } from "./When.js";
 
 const THUMB_WIDTH = 400;
+/** How far from sight, in pixels, a card's cover is read. */
+const NEAR = 300;
+/** How long, in milliseconds, it is near first: one scrolled past isn't read. */
+const STAYED_MS = 150;
 
 /** What failed, as the window says it. */
 type Problem = ReturnType<typeof problemOf>;
@@ -79,6 +91,7 @@ export function LibraryPlace({ client, params }: PlaceProps<typeof views, "libra
   const empty =
     everywhere.length === 1 && own?.read.state === "ready" && own.read.value.documents.length === 0;
   const problem = unchosen ?? adding.problem;
+  const shelves = useRef<HTMLDivElement>(null);
   return (
     <div className="pdf-library" {...handlers}>
       {empty ? (
@@ -114,7 +127,7 @@ export function LibraryPlace({ client, params }: PlaceProps<typeof views, "libra
             </Tooltip>
           </header>
           {/* Each computer's shelf on it, under its name while another is listed. */}
-          <div className="pdf-computers">
+          <div ref={shelves} className="pdf-computers">
             <OnEach
               of={everywhere}
               beside={(computer) =>
@@ -130,6 +143,7 @@ export function LibraryPlace({ client, params }: PlaceProps<typeof views, "libra
                 <Shelf
                   client={client}
                   covers={computer.own}
+                  shelves={shelves}
                   away={computer.named && isAway(computer)}
                   {...(computer.named ? { computer: computer.name } : {})}
                 />
@@ -172,11 +186,14 @@ function OpenOn({ name, here }: { name: string; here?: { pick(): void; busy: boo
 function Shelf({
   client,
   covers,
+  shelves,
   away,
   computer,
 }: {
   client: QuarkClient;
   covers: boolean;
+  /** What the shelves scroll in. */
+  shelves: RefObject<HTMLElement | null>;
   away: boolean;
   /** The computer it is, while several are listed. */
   computer?: string;
@@ -187,6 +204,14 @@ function Shelf({
   const [removal, setRemoval] = useState<Readonly<PdfDocument>>();
   // Why a Remove failed, said on the card it was asked of.
   const [unremoved, setUnremoved] = useState<{ id: string; problem: Problem }>();
+  // A card not drawn yet is as wide as the middle one of the covers drawn, as
+  // most are, so those in sight stay where they are as others are drawn.
+  const [usual, setUsual] = useState<number>();
+  const shapes = useRef<readonly number[]>([]);
+  const onShape = (shape: number) => {
+    shapes.current = [...shapes.current, shape].sort((a, b) => a - b);
+    setUsual(shapes.current[shapes.current.length >> 1]);
+  };
   const documents = [...library.documents].sort((a, b) =>
     (b.versions.at(-1)?.at ?? b.at).localeCompare(a.versions.at(-1)?.at ?? a.at),
   );
@@ -202,7 +227,10 @@ function Shelf({
               doc={doc}
               root={library.root}
               client={client}
+              usual={usual}
+              onShape={onShape}
               covered={covers}
+              shelves={shelves}
               onOpen={() => navigate("review", { id: doc.id })}
               {...(!away && { onRemove: () => setRemoval(doc) })}
               {...(unremoved?.id === doc.id ? { problem: unremoved.problem } : {})}
@@ -237,7 +265,10 @@ function DocumentCard({
   doc,
   root,
   client,
+  usual,
+  onShape,
   covered,
+  shelves,
   problem,
   onOpen,
   onRemove,
@@ -245,8 +276,13 @@ function DocumentCard({
   doc: Readonly<PdfDocument>;
   root: string;
   client: QuarkClient;
+  /** Its shape until its cover is drawn. */
+  usual: number | undefined;
+  /** Its cover is drawn, in this shape. */
+  onShape(shape: number): void;
   /** Whether its cover can be read here: the window's own computer's. */
   covered: boolean;
+  shelves: RefObject<HTMLElement | null>;
   /** Why its Remove failed. */
   problem?: Problem;
   onOpen(): void;
@@ -254,12 +290,17 @@ function DocumentCard({
   onRemove?: () => void;
 }) {
   const latest = doc.versions.at(-1);
-  const url = covered && latest ? client.fileUrl(`${root}/${latest.file}`) : undefined;
+  // A cover reads its PDF: only a card that has been near does, and it keeps it.
+  const card = useRef<HTMLLIElement>(null);
+  const near = useNear(card, shelves, NEAR);
+  const reached = useStayed(near, STAYED_MS);
+  const url = covered && reached && latest ? client.fileUrl(`${root}/${latest.file}`) : undefined;
   // The cover drawn last shows until the latest version's is.
   const cover = useAsset(url, (link) => thumbnail(link, THUMB_WIDTH));
   const image = cover.kind === "ready" ? cover.value : cover.last;
   // The first page's width over its height: the card is as wide as its cover's shape.
-  const [shape, setShape] = useState<number>();
+  const [drawnShape, setDrawnShape] = useState<number>();
+  const shape = drawnShape ?? usual;
   const state = doc.handoff
     ? handoffState(doc.handoff)
     : latest && latest.n > doc.seen
@@ -267,6 +308,7 @@ function DocumentCard({
       : undefined;
   return (
     <li
+      ref={card}
       className="pdf-card"
       style={shape ? ({ "--pdf-shape": shape } as CSSProperties) : undefined}
     >
@@ -277,9 +319,10 @@ function DocumentCard({
               className="pdf-paper"
               src={image}
               alt=""
-              onLoad={(event) =>
-                setShape(event.currentTarget.naturalWidth / event.currentTarget.naturalHeight)
-              }
+              onLoad={({ currentTarget: { naturalWidth, naturalHeight } }) => {
+                setDrawnShape(naturalWidth / naturalHeight);
+                onShape(naturalWidth / naturalHeight);
+              }}
             />
           ) : (
             <span className="pdf-paper" />

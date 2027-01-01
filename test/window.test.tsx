@@ -52,6 +52,7 @@ let host: HTMLElement;
 let root: Root;
 beforeEach(() => {
   picks.length = 0;
+  laidOut();
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -1300,6 +1301,8 @@ test("with two computers each shelf is named, in the page's order; a card opens 
 });
 
 test("another computer's card is the plain sheet: a cover is read only from the window's own computer", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  laidOut({ near: true });
   vi.mocked(thumbnail).mockResolvedValue("data:image/png;base64,AAAA");
   const fileUrl = vi.fn((path: string) => `file://${path}`);
   // The same document ID on both, under different roots.
@@ -1311,6 +1314,7 @@ test("another computer's card is the plain sheet: a cover is read only from the 
         .element,
     ),
   );
+  await act(async () => vi.advanceTimersByTimeAsync(1000));
   expect(new Set(fileUrl.mock.calls.map(([path]) => path))).toEqual(
     new Set(["/data/documents/d1/v1.pdf"]),
   );
@@ -1318,6 +1322,91 @@ test("another computer's card is the plain sheet: a cover is read only from the 
     (shelf) => shelf.querySelector(".pdf-paper")?.tagName,
   );
   expect(covers).toEqual(["IMG", "SPAN"]);
+  vi.useRealTimers();
+  vi.mocked(thumbnail).mockReset();
+  vi.mocked(thumbnail).mockImplementation(() => new Promise(() => undefined));
+});
+
+test("a cover is read once its card has been near what the shelf shows, in the shelf's order, and kept; one scrolled past isn't read", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const cards = new Map<string, (isIntersecting: boolean) => void>();
+  const roots = new Set<unknown>();
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      constructor(
+        private readonly hear: (entries: unknown[]) => void,
+        { root }: { root: unknown },
+      ) {
+        roots.add(root);
+      }
+      observe(card: Element) {
+        cards.set(card.querySelector(".pdf-card-title")?.textContent ?? "", (isIntersecting) =>
+          this.hear([{ isIntersecting }]),
+        );
+      }
+      disconnect() {}
+    },
+  );
+  vi.mocked(thumbnail).mockReset();
+  vi.mocked(thumbnail).mockImplementation(async (url) => url);
+  const [first] = reviewed(1, []).documents;
+  if (!first) throw new Error("no document");
+  const shelf: Library = {
+    ...reviewed(1, []),
+    documents: ["a", "b", "c", "d"].map((id, index) => ({
+      ...first,
+      id,
+      title: id,
+      // The newest first: a, b, c, d.
+      versions: [
+        { ...versionOf(1), at: `2026-11-0${8 - index}T09:00:00Z`, file: `documents/${id}/v1.pdf` },
+      ],
+    })),
+  };
+  await act(async () => root.render(libraryOver([computerOf("studio", shelf)])));
+  const scroll = (near: boolean, ...titles: string[]) =>
+    act(async () => {
+      for (const title of titles) cards.get(title)?.(near);
+    });
+  const wait = (ms: number) => act(async () => vi.advanceTimersByTimeAsync(ms));
+  const read = () => vi.mocked(thumbnail).mock.calls.map(([url]) => url.at(-8));
+  await wait(1000);
+  expect([...roots]).toEqual([document.querySelector(".pdf-computers")]);
+  expect(read()).toEqual([]);
+  await scroll(true, "a", "b");
+  await wait(1000);
+  expect(read()).toEqual(["a", "b"]);
+  // c goes by on the way to d.
+  await scroll(true, "c");
+  await wait(50);
+  await scroll(false, "a", "b", "c");
+  await scroll(true, "d");
+  await wait(1000);
+  expect(read()).toEqual(["a", "b", "d"]);
+  // Back at the top, what was drawn is there, and nothing is read again.
+  await scroll(true, "a", "b");
+  await wait(1000);
+  expect(read()).toEqual(["a", "b", "d"]);
+  const covers = [...document.querySelectorAll<HTMLImageElement>(".pdf-card img")];
+  expect(covers).toHaveLength(3);
+  // The one not drawn is as wide as the middle one of those that are.
+  const widths = [595, 595, 960];
+  await act(async () => {
+    for (const [index, cover] of covers.entries()) {
+      Object.defineProperties(cover, {
+        naturalWidth: { value: widths[index] },
+        naturalHeight: { value: 842 },
+      });
+      cover.dispatchEvent(new Event("load"));
+    }
+  });
+  expect(
+    [...document.querySelectorAll<HTMLElement>(".pdf-card")].map((card) =>
+      Math.round(Number(card.style.getPropertyValue("--pdf-shape")) * 842),
+    ),
+  ).toEqual([595, 595, 595, 960]);
+  vi.useRealTimers();
   vi.mocked(thumbnail).mockReset();
   vi.mocked(thumbnail).mockImplementation(() => new Promise(() => undefined));
 });

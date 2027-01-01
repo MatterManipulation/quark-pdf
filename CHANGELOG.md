@@ -8,6 +8,8 @@
 
 - Keys chosen for Open a PDF… work while typing a comment.
 
+- The library reads and draws a document's cover as you come near it, not every cover at once: a large library opens in about the time a small one does.
+
 - Agents can see PDF pages while Matter's window is covered, minimised or hidden, with the same annotations and layers as when it is shown.
 
 - Approval lines keep long or multiline document names on one line with the handback, version and answer clauses intact.

@@ -27,6 +27,17 @@ export function useNear(
   return near;
 }
 
+/** Whether `near` has held for `ms` milliseconds, once it has. */
+export function useStayed(near: boolean, ms: number): boolean {
+  const [stayed, setStayed] = useState(false);
+  useEffect(() => {
+    if (!near || stayed) return;
+    const timer = setTimeout(() => setStayed(true), ms);
+    return () => clearTimeout(timer);
+  }, [near, stayed, ms]);
+  return stayed;
+}
+
 /** How wide `element` is, once it has been measured: until then, undefined,
  * so nothing is laid out (or scrolled to) at a width it doesn't have. It is
  * measured before the first paint, then again whenever it changes; while it
