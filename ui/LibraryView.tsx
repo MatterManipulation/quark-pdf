@@ -30,7 +30,8 @@ import { When } from "./When.js";
 const THUMB_WIDTH = 400;
 /** How far from sight, in pixels, a card's cover is read. */
 const NEAR = 300;
-/** How long, in milliseconds, it is near first: one scrolled past isn't read. */
+/** How long, in milliseconds, it is near first on a shelf scrolled down: one
+ * scrolled past isn't read, and those at the top are drawn as it opens. */
 const STAYED_MS = 150;
 
 /** What failed, as the window says it. */
@@ -291,7 +292,9 @@ function DocumentCard({
   // A cover reads its PDF: only a card near does, and one drawn keeps it. One
   // that couldn't be read is asked for again the next time its card is near.
   const card = useRef<HTMLLIElement>(null);
-  const near = useStayed(useNear(card, shelves, NEAR), STAYED_MS);
+  const near = useStayed(useNear(card, shelves, NEAR), () =>
+    shelves.current?.scrollTop ? STAYED_MS : 0,
+  );
   const url =
     covered && (near || drawnShape) && latest
       ? client.fileUrl(`${root}/${latest.file}`)

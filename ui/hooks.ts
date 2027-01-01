@@ -1,4 +1,4 @@
-import { type RefObject, useEffect, useLayoutEffect, useState } from "react";
+import { type RefObject, useEffect, useEffectEvent, useLayoutEffect, useState } from "react";
 import type { Loaded } from "./assets.js";
 import { useAsset } from "./assets.js";
 import { loadPdf, type PDFDocumentProxy, pageSizes } from "./pdfjs.js";
@@ -27,16 +27,18 @@ export function useNear(
   return near;
 }
 
-/** Whether `near` has held for `ms` milliseconds, until it no longer does. */
-export function useStayed(near: boolean, ms: number): boolean {
+/** Whether `near` has held for `ms()` milliseconds, as it was asked when it
+ * began, until it no longer does. */
+export function useStayed(near: boolean, ms: () => number): boolean {
   const [stayed, setStayed] = useState(false);
+  const wait = useEffectEvent(ms);
   useEffect(() => {
-    const timer = near ? setTimeout(() => setStayed(true), ms) : undefined;
+    const timer = near ? setTimeout(() => setStayed(true), wait()) : undefined;
     return () => {
       clearTimeout(timer);
       setStayed(false);
     };
-  }, [near, ms]);
+  }, [near]);
   return stayed;
 }
 

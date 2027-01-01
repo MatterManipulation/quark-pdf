@@ -1386,10 +1386,12 @@ test("a cover is read once its card has been near what the shelf shows, in the s
         cover.dispatchEvent(new Event("load"));
       }
     });
+  // At the top as it opens, they are read at once.
   await scroll(true, "a", "b");
-  await wait(1000);
+  await wait(1);
   expect(read()).toEqual(["a", "b"]);
   await show(595, 960);
+  (document.querySelector(".pdf-computers") as HTMLElement).scrollTop = 900;
   // c goes by on the way to d, which the connection is lost for.
   vi.mocked(thumbnail).mockRejectedValueOnce(new TypeError("Failed to fetch"));
   await scroll(true, "c");
