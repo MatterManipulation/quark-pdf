@@ -30,9 +30,9 @@ const wordsOf = (find: string) =>
       return new RegExp(start + letters.join(`${BETWEEN}*`) + end, "giu");
     });
 
-/** The passage of `text` where all of `words` are nearest each other, or
- * nothing when it lacks one. */
-function passageOf(text: string, words: readonly RegExp[]): string | undefined {
+/** The passage of `text`, which has all of `words`, where they are nearest
+ * each other. */
+function passageOf(text: string, words: readonly RegExp[]): string {
   const hits = words
     .flatMap((word, index) =>
       [...text.matchAll(word)].map((hit) => ({
@@ -43,15 +43,14 @@ function passageOf(text: string, words: readonly RegExp[]): string | undefined {
     )
     .sort((a, b) => a.start - b.start);
   const last = new Map<number, { start: number; end: number }>();
-  let best: { start: number; end: number } | undefined;
+  let best = { start: 0, end: text.length };
   for (const hit of hits) {
     last.set(hit.index, hit);
     if (last.size < words.length) continue;
     const start = Math.min(...[...last.values()].map((each) => each.start));
     const end = Math.max(...[...last.values()].map((each) => each.end));
-    if (!best || end - start < best.end - best.start) best = { start, end };
+    if (end - start < best.end - best.start) best = { start, end };
   }
-  if (!best) return undefined;
   // Never half a surrogate pair at either edge.
   const part = (from: number, to: number) => {
     const whole = text
@@ -74,18 +73,18 @@ export function findIn(
   room: number,
 ) {
   const words = wordsOf(find);
-  const hits = pages.flatMap((page) => {
-    const passage = passageOf(texts[page - 1] ?? "", words);
-    return passage === undefined ? [] : [{ page, passage }];
-  });
+  const textOf = (page: number) => texts[page - 1] ?? "";
+  const hits = pages.filter(
+    (page) => words.length > 0 && words.every((word) => textOf(page).search(word) >= 0),
+  );
   const { page: found } = pageFrom(hits, 0, {
     most: PASSAGES_MOST,
     room: room - NAMED_MOST * NAMED_BYTES,
-    answer: (hit) => hit,
+    answer: (page) => ({ page, passage: passageOf(textOf(page), words) }),
   });
-  const others = hits.slice(found.length).map(({ page }) => page);
+  const others = hits.slice(found.length);
   const beyond = others[NAMED_MOST];
-  const blank = pages.filter((page) => !texts[page - 1]?.trim()).length;
+  const blank = pages.filter((page) => !textOf(page).trim()).length;
   return {
     found,
     ...(others.length
