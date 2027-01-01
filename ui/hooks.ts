@@ -54,11 +54,12 @@ export interface LoadedPdf {
   sizes: { width: number; height: number }[];
 }
 
-/** The PDF at `url` and its pages' sizes, once read; or why it couldn't be.
- * What was read for another link stays as `last` until this one is read. */
-export function usePdf(url: string | undefined): Loaded<LoadedPdf> {
+/** The PDF at `url`, `length` bytes long, and its pages' sizes, once read; or
+ * why it couldn't be. What was read for another link stays as `last` until
+ * this one is read. */
+export function usePdf(url: string | undefined, length = 0): Loaded<LoadedPdf> {
   return useAsset(url, async (link) => {
-    const pdf = await loadPdf(link);
+    const pdf = await loadPdf(link, length);
     return { pdf, sizes: await pageSizes(pdf) };
   });
 }

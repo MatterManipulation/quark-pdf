@@ -256,7 +256,7 @@ function DocumentCard({
   const latest = doc.versions.at(-1);
   const url = covered && latest ? client.fileUrl(`${root}/${latest.file}`) : undefined;
   // The cover drawn last shows until the latest version's is.
-  const cover = useAsset(url, (link) => thumbnail(link, THUMB_WIDTH));
+  const cover = useAsset(url, (link) => thumbnail(link, latest?.bytes ?? 0, THUMB_WIDTH));
   const image = cover.kind === "ready" ? cover.value : cover.last;
   // The first page's width over its height: the card is as wide as its cover's shape.
   const [shape, setShape] = useState<number>();

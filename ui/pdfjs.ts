@@ -1,20 +1,106 @@
 // pdf.js in the window: it parses on the window's own thread, with the
 // worker's code bundled in, as the build carries no worker file to load.
-import { getDocument, type PDFDocumentProxy } from "pdfjs-dist";
+import { getDocument, PDFDataRangeTransport, type PDFDocumentProxy } from "pdfjs-dist";
 import * as worker from "pdfjs-dist/build/pdf.worker.mjs";
 
 (globalThis as { pdfjsWorker?: unknown }).pdfjsWorker = worker;
 
 export type { PDFDocumentProxy };
 
+/** A version's file up to this long is read whole: one request is sooner on a
+ * slow link than the few round trips its spans take. */
+const WHOLE_MOST = 2_000_000;
+/** The least pdf.js asks of a longer file at once. */
+const SPAN = 65_536;
+/** How long a span lost with the connection waits to be asked again. */
+const AGAIN_MS = 2_000;
+
+/** A version's file, `length` bytes long, read by the spans pdf.js asks for
+ * until `stop`. pdf.js can't be told a span failed, and would wait for it for
+ * good, so one that won't come stops the document. */
+class Spans extends PDFDataRangeTransport {
+  /** Whether the document is open: a span lost with the connection is asked
+   * again from then on, so its page fills in once the connection is back. */
+  isOpen = false;
+
+  constructor(
+    readonly url: string,
+    length: number,
+    readonly stop: AbortController,
+  ) {
+    super(length, null);
+  }
+
+  override async requestDataRange(begin: number, end: number) {
+    const { signal } = this.stop;
+    let bytes: ArrayBuffer;
+    try {
+      const response = await fetch(this.url, {
+        headers: { range: `bytes=${begin}-${end - 1}` },
+        // Through the browser's cache, one link's spans wait for each other.
+        cache: "no-store",
+        signal,
+      });
+      // Matter answers so while the file's computer can't be reached.
+      if (response.status >= 500) throw new Error("The PDF's computer is away.");
+      // The file was removed.
+      if (response.status !== 206) return this.stop.abort();
+      bytes = await response.arrayBuffer();
+    } catch {
+      if (!this.isOpen) this.stop.abort();
+      if (!signal.aborted) setTimeout(() => this.requestDataRange(begin, end), AGAIN_MS);
+      return;
+    }
+    if (!signal.aborted) this.onDataRange(begin, new Uint8Array(bytes));
+  }
+}
+
+/** The whole file at `url`. */
+async function readWhole(url: string, signal: AbortSignal): Promise<Uint8Array> {
+  const response = await fetch(url, { signal });
+  if (!response.ok) throw new Error("The PDF's file couldn't be read.");
+  return new Uint8Array(await response.arrayBuffer());
+}
+
+/** What `use` makes of the PDF at `url`; `use` says when it is open
+ * (`Spans.isOpen`). A version gives its `length` in bytes, and a long one is
+ * read by spans; a file that may change gives none, and is read whole. `stop`
+ * lets the PDF go, and fails what isn't made yet. */
+function readPdf<A>(
+  url: string,
+  length = 0,
+  stop: AbortController,
+  use: (pdf: PDFDocumentProxy, opened: () => void) => Promise<A>,
+): Promise<A> {
+  const { signal } = stop;
+  const read = async () => {
+    const spans = length > WHOLE_MOST ? new Spans(url, length, stop) : undefined;
+    const source = spans
+      ? { range: spans, rangeChunkSize: SPAN, disableAutoFetch: true }
+      : { data: await readWhole(url, signal) };
+    signal.throwIfAborted();
+    const task = getDocument({ ...source, verbosity: 0 });
+    signal.addEventListener("abort", () => void task.destroy());
+    return use(await task.promise, () => {
+      if (spans) spans.isOpen = true;
+    });
+  };
+  // What pdf.js was asked may never settle once it is let go.
+  const stopped = new Promise<never>((_, reject) => {
+    signal.addEventListener("abort", () => reject(new Error("The PDF's file couldn't be read.")));
+  });
+  return Promise.race([read(), stopped]);
+}
+
 /** Documents open now, by their file's link: a version's file never changes,
  * so one stays good for as long as it is kept. Only versions are read
  * through it; a draft's drawing reads its file anew (`drawPages`). */
-const open = new Map<string, { pdf: Promise<PDFDocumentProxy>; close(): void }>();
+const open = new Map<string, { pdf: Promise<PDFDocumentProxy>; stop: AbortController }>();
 const KEEP = 8;
 
-/** The PDF at `url` (a `client.fileUrl` link), opened once and kept a while. */
-export function loadPdf(url: string): Promise<PDFDocumentProxy> {
+/** The PDF at `url` (a `client.fileUrl` link), `length` bytes long, opened
+ * once and kept a while. */
+export function loadPdf(url: string, length: number): Promise<PDFDocumentProxy> {
   const kept = open.get(url);
   if (kept) {
     // Most recently used last, so the oldest goes first.
@@ -22,55 +108,52 @@ export function loadPdf(url: string): Promise<PDFDocumentProxy> {
     open.set(url, kept);
     return kept.pdf;
   }
-  let task: ReturnType<typeof getDocument> | undefined;
-  const pdf = fetch(url)
-    .then((response) => {
-      if (!response.ok) throw new Error("The PDF's file couldn't be read.");
-      return response.arrayBuffer();
-    })
-    .then((data) => {
-      task = getDocument({ data: new Uint8Array(data), verbosity: 0 });
-      return task.promise;
-    });
-  open.set(url, { pdf, close: () => void task?.destroy() });
-  pdf.catch(() => open.delete(url));
-  for (const [oldest, entry] of open) {
+  const stop = new AbortController();
+  const pdf = readPdf(url, length, stop, async (pdf, opened) => {
+    // Nothing of it shows before its pages' sizes are read.
+    await pageSizes(pdf);
+    opened();
+    return pdf;
+  });
+  open.set(url, { pdf, stop });
+  stop.signal.addEventListener("abort", () => {
+    if (open.get(url)?.stop === stop) open.delete(url);
+  });
+  pdf.catch(() => stop.abort());
+  for (const oldest of open.values()) {
     if (open.size <= KEEP) break;
-    open.delete(oldest);
-    entry.close();
+    oldest.stop.abort();
   }
   return pdf;
 }
 
-/** Each page's size in points, at scale 1. */
-export async function pageSizes(
-  pdf: PDFDocumentProxy,
-): Promise<{ width: number; height: number }[]> {
-  const sizes = [];
-  for (let number = 1; number <= pdf.numPages; number++) {
-    const { width, height } = (await pdf.getPage(number)).getViewport({ scale: 1 });
-    sizes.push({ width, height });
-  }
-  return sizes;
+/** Each page's size in points, at scale 1. The pages are asked for at once:
+ * their records may be spread through the file, a round trip each. */
+export function pageSizes(pdf: PDFDocumentProxy): Promise<{ width: number; height: number }[]> {
+  return Promise.all(
+    Array.from({ length: pdf.numPages }, async (_, index) => {
+      const { width, height } = (await pdf.getPage(index + 1)).getViewport({ scale: 1 });
+      return { width, height };
+    }),
+  );
 }
 
-/** The PDF at `url` as its file is now, read on its own and let go once
- * `use` is done with it, or once `signal` stops it. */
+/** What `use` makes of the PDF at `url`, read on its own, then let go; or
+ * once `signal` stops it. `length` is its file's, as `readPdf` takes it. */
 async function readOnce<A>(
   url: string,
-  signal: AbortSignal | undefined,
+  length: number | undefined,
   use: (pdf: PDFDocumentProxy) => Promise<A>,
+  signal?: AbortSignal,
 ): Promise<A> {
-  const response = await fetch(url, signal ? { signal } : {});
-  if (!response.ok) throw new Error("The PDF's file couldn't be read.");
-  const task = getDocument({ data: new Uint8Array(await response.arrayBuffer()), verbosity: 0 });
-  const stop = () => void task.destroy();
-  signal?.addEventListener("abort", stop);
+  const stop = new AbortController();
+  const stopped = () => stop.abort();
+  signal?.addEventListener("abort", stopped);
   try {
-    return await use(await task.promise);
+    return await readPdf(url, length, stop, use);
   } finally {
-    signal?.removeEventListener("abort", stop);
-    await task.destroy();
+    signal?.removeEventListener("abort", stopped);
+    stop.abort();
   }
 }
 
@@ -100,17 +183,17 @@ async function drawn(pdf: PDFDocumentProxy, number: number, width: number, immed
 /** How many covers stay drawn: more than a library shows at once. */
 const COVERS_KEPT = 64;
 
-/** The first page drawn `width` pixels wide, as an image's data URL; kept by
- * link, the `COVERS_KEPT` asked for last. It reads the file on its own, and
- * lets it go once drawn, so a library of many documents doesn't push out the
- * ones being read. */
+/** The first page of the version at `url`, `length` bytes long, drawn `width`
+ * pixels wide, as an image's data URL; kept by link, the `COVERS_KEPT` asked
+ * for last. It reads the file on its own, and lets it go once drawn, so a
+ * library of many documents doesn't push out the ones being read. */
 const thumbnails = new Map<string, Promise<string>>();
-export function thumbnail(url: string, width: number): Promise<string> {
+export function thumbnail(url: string, length: number, width: number): Promise<string> {
   const key = `${url}#${width}`;
   const kept = thumbnails.get(key);
   const made =
     kept ??
-    readOnce(url, undefined, async (pdf) => (await drawn(pdf, 1, width)).toDataURL("image/png"));
+    readOnce(url, length, async (pdf) => (await drawn(pdf, 1, width)).toDataURL("image/png"));
   if (!kept) made.catch(() => thumbnails.delete(key));
   // Asked for last, it is the last to go.
   thumbnails.delete(key);
@@ -133,7 +216,7 @@ export function drawPages(
   width: number,
   signal: AbortSignal,
 ): Promise<string[]> {
-  return readOnce(url, signal, async (pdf) => {
+  const draw = async (pdf: PDFDocumentProxy) => {
     const images: string[] = [];
     for (const number of pages) {
       signal.throwIfAborted();
@@ -146,5 +229,6 @@ export function drawPages(
       canvas.height = 0;
     }
     return images;
-  });
+  };
+  return readOnce(url, undefined, draw, signal);
 }

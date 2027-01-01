@@ -1,9 +1,13 @@
 // Real pdf.js with its optional Node canvas, rather than jsdom's canvas stub.
 import { createCanvas, DOMMatrix, ImageData, loadImage, Path2D } from "@napi-rs/canvas";
-import { PDFDocument, PDFName, rgb } from "pdf-lib";
+import { PDFDocument, PDFName, rgb, StandardFonts } from "pdf-lib";
 import { afterEach, expect, test, vi } from "vitest";
+import type { PDFDocumentProxy } from "../ui/pdfjs.js";
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
 
 test("drawPages returns display pixels without animation frames or timers", async () => {
   vi.stubGlobal("DOMMatrix", DOMMatrix);
@@ -72,4 +76,107 @@ test("drawPages returns display pixels without animation frames or timers", asyn
   } finally {
     stop.abort();
   }
+});
+
+/** Each page's drawing is this long, as a scan's is. */
+const PAGE_BYTES = 600_000;
+
+/** A PDF of four long pages, "Page 1" and so on, and its server: `up`, or
+ * answering as Matter does while it can't be reached, or once it is removed. */
+async function longVersion() {
+  const made = await PDFDocument.create();
+  const font = await made.embedFont(StandardFonts.Helvetica);
+  for (let number = 1; number <= 4; number++) {
+    const page = made.addPage([600 + number, 800]);
+    page.node.setFontDictionary(PDFName.of("F"), font.ref);
+    const padding = `% ${"x".repeat(97)}\n`.repeat(PAGE_BYTES / 100);
+    const drawing = `${padding}BT /F 20 Tf 50 700 Td (Page ${number}) Tj ET`;
+    page.node.set(PDFName.of("Contents"), made.context.register(made.context.stream(drawing)));
+  }
+  const file = await made.save();
+  const server = {
+    is: "up" as "up" | "unreached" | "away" | "removed",
+    length: file.length,
+    asked: [] as { range: string | null; bytes: number }[],
+  };
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  vi.stubGlobal("fetch", async (_url: string, init?: RequestInit) => {
+    init?.signal?.throwIfAborted();
+    const range = new Headers(init?.headers).get("range");
+    const [begin = 0, end = file.length - 1] = (range?.slice(6).split("-") ?? []).map(Number);
+    const bytes = file.slice(begin, end + 1);
+    server.asked.push({ range, bytes: bytes.length });
+    if (server.is === "unreached") throw new TypeError("Failed to fetch");
+    if (server.is !== "up") return new Response(null, { status: server.is === "away" ? 502 : 404 });
+    return new Response(bytes, { status: range ? 206 : 200 });
+  });
+  return server;
+}
+
+const textOf = async (pdf: PDFDocumentProxy, number: number) => {
+  const { items } = await (await pdf.getPage(number)).getTextContent();
+  return items.map((item) => ("str" in item ? item.str : "")).join("");
+};
+
+test("a long version is read only where it is shown, and a short one whole", async () => {
+  const { loadPdf, pageSizes } = await import("../ui/pdfjs.js");
+  const server = await longVersion();
+  const pdf = await loadPdf("file:///long.pdf", server.length);
+  expect((await pageSizes(pdf)).map(({ width }) => width)).toEqual([601, 602, 603, 604]);
+  expect(await textOf(pdf, 3)).toBe("Page 3");
+  expect(server.asked.every(({ range }) => range !== null)).toBe(true);
+  expect(server.asked.reduce((sum, { bytes }) => sum + bytes, 0)).toBeLessThan(PAGE_BYTES * 2);
+  server.asked = [];
+  await loadPdf("file:///short.pdf", 1_000);
+  expect(server.asked).toEqual([{ range: null, bytes: server.length }]);
+});
+
+test("a page of an open version comes once the connection is back", async () => {
+  const { loadPdf } = await import("../ui/pdfjs.js");
+  const server = await longVersion();
+  for (const lost of ["unreached", "away"] as const) {
+    server.is = "up";
+    const pdf = await loadPdf(`file:///${lost}.pdf`, server.length);
+    server.is = lost;
+    server.asked = [];
+    const text = textOf(pdf, 2);
+    await vi.waitFor(() => expect(server.asked).not.toEqual([]));
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(server.asked.length, lost).toBeGreaterThan(4);
+    server.is = "up";
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(await text).toBe("Page 2");
+  }
+});
+
+test("an open version whose file was removed is let go, and asks for nothing more", async () => {
+  const { loadPdf } = await import("../ui/pdfjs.js");
+  const server = await longVersion();
+  const pdf = await loadPdf("file:///removed.pdf", server.length);
+  server.is = "removed";
+  server.asked = [];
+  void textOf(pdf, 2).catch(() => undefined);
+  await vi.waitFor(() => expect(server.asked).not.toEqual([]));
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(server.asked).toHaveLength(1);
+  expect(vi.getTimerCount()).toBe(0);
+  await expect(textOf(pdf, 1)).rejects.toThrow();
+  server.is = "up";
+  expect(await textOf(await loadPdf("file:///removed.pdf", server.length), 2)).toBe("Page 2");
+});
+
+test("a version pushed out by newer ones while its connection is lost asks for nothing more", async () => {
+  const { loadPdf } = await import("../ui/pdfjs.js");
+  const server = await longVersion();
+  const pdf = await loadPdf("file:///oldest.pdf", server.length);
+  server.is = "unreached";
+  server.asked = [];
+  void textOf(pdf, 2).catch(() => undefined);
+  await vi.waitFor(() => expect(server.asked).not.toEqual([]));
+  server.is = "up";
+  for (let n = 0; n < 8; n++) await loadPdf(`file:///newer/${n}.pdf`, 1_000);
+  server.asked = [];
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(server.asked).toEqual([]);
+  expect(vi.getTimerCount()).toBe(0);
 });
