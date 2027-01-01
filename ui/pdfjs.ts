@@ -12,8 +12,10 @@ export type { PDFDocumentProxy };
 const WHOLE_MOST = 2_000_000;
 /** The least pdf.js asks of a longer file at once. */
 const SPAN = 65_536;
-/** How long a span lost with the connection waits to be asked again. */
+/** How long a span lost with the connection waits to be asked again: twice as
+ * long each time it is lost anew, up to the most. */
 const AGAIN_MS = 2_000;
+const AGAIN_MOST_MS = 30_000;
 
 /** A version's file, `length` bytes long, read by the spans pdf.js asks for
  * until `stop`. pdf.js can't be told a span failed, and would wait for it for
@@ -31,7 +33,7 @@ class Spans extends PDFDataRangeTransport {
     super(length, null);
   }
 
-  override async requestDataRange(begin: number, end: number) {
+  override async requestDataRange(begin: number, end: number, wait = AGAIN_MS) {
     const { signal } = this.stop;
     let bytes: ArrayBuffer;
     try {
@@ -42,13 +44,14 @@ class Spans extends PDFDataRangeTransport {
         signal,
       });
       // Matter answers so while the file's computer can't be reached.
-      if (response.status >= 500) throw new Error("The PDF's computer is away.");
+      if (response.status >= 500) throw new Error();
       // The file was removed.
       if (response.status !== 206) return this.stop.abort();
       bytes = await response.arrayBuffer();
     } catch {
       if (!this.isOpen) this.stop.abort();
-      if (!signal.aborted) setTimeout(() => this.requestDataRange(begin, end), AGAIN_MS);
+      const next = Math.min(wait * 2, AGAIN_MOST_MS);
+      if (!signal.aborted) setTimeout(() => this.requestDataRange(begin, end, next), wait);
       return;
     }
     if (!signal.aborted) this.onDataRange(begin, new Uint8Array(bytes));

@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- A long PDF shows its first page without waiting for the whole file, and the library its covers: only the parts shown are read. If the connection drops while you read, the page you scrolled to fills in once it is back.
+- A long PDF shows its first page without waiting for the whole file, and the library its covers: only the parts shown are read. If the connection drops while you read, the page you scrolled to fills in soon after it is back.
 - An agent looking at pages of a long version sees them sooner, as only those pages are read.
 - The library shows every computer's PDFs here, each computer's under its name; a document opens and is removed on its own computer, and the **+** at a computer's name opens a PDF there. A computer that can't be reached keeps its PDFs listed, dimmed. With one computer nothing changes.
 - Away from a document's computer, its file's line copies its path, and a dropped PDF says it can't be given to a document there. A file chooser that can't open says why.

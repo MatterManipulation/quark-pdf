@@ -134,6 +134,16 @@ test("a long version is read only where it is shown, and a short one whole", asy
 test("a page of an open version comes once the connection is back", async () => {
   const { loadPdf } = await import("../ui/pdfjs.js");
   const server = await longVersion();
+  /** When the server is asked in the next `seconds`, in seconds from now. */
+  const askedAgainIn = async (seconds: number) => {
+    const at: number[] = [];
+    for (let second = 1; second <= seconds; second++) {
+      const before = server.asked.length;
+      await vi.advanceTimersByTimeAsync(1_000);
+      if (server.asked.length > before) at.push(second);
+    }
+    return at;
+  };
   for (const lost of ["unreached", "away"] as const) {
     server.is = "up";
     const pdf = await loadPdf(`file:///${lost}.pdf`, server.length);
@@ -141,11 +151,19 @@ test("a page of an open version comes once the connection is back", async () => 
     server.asked = [];
     const text = textOf(pdf, 2);
     await vi.waitFor(() => expect(server.asked).not.toEqual([]));
-    await vi.advanceTimersByTimeAsync(10_000);
-    expect(server.asked.length, lost).toBeGreaterThan(4);
+    expect(await askedAgainIn(100), lost).toEqual([2, 6, 14, 30, 60, 90]);
     server.is = "up";
-    await vi.advanceTimersByTimeAsync(2_000);
+    await vi.advanceTimersByTimeAsync(20_000);
     expect(await text).toBe("Page 2");
+    // The next one lost is asked again as soon as the first was.
+    server.is = lost;
+    server.asked = [];
+    const next = textOf(pdf, 3);
+    await vi.waitFor(() => expect(server.asked).not.toEqual([]));
+    expect(await askedAgainIn(10), lost).toEqual([2, 6]);
+    server.is = "up";
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(await next).toBe("Page 3");
   }
 });
 
