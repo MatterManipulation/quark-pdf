@@ -8,20 +8,18 @@ export interface TextRun {
   box: Box;
 }
 
-const NON_ASCII = /\P{ASCII}/u;
-const NEEDS_REPAIR = /[\u0080-\u009f\uf001\uf002\ufb00-\ufb06]/;
-
-/** The forms of text a quote may be typed in: a ligature as its letters,
- * curly quotes and dashes as plain ones. */
-function fold(text: string): string {
-  if (!NON_ASCII.test(text)) return text;
-  const repaired = NEEDS_REPAIR.test(text) ? repairText(text) : text;
-  return repaired
+/** The forms of a character a quote may be typed in: a ligature as its
+ * letters, curly quotes and dashes as plain ones. */
+const foldChar = (char: string) =>
+  repairText(char)
     .normalize("NFKC")
     .replace(/[‘’‚‛′]/g, "'")
     .replace(/[“”„‟″]/g, '"')
     .replace(/[‐‑‒–—―−]/g, "-");
-}
+
+/** Text with each character folded on its own, so an accent a PDF places
+ * apart stays apart; plain ones are themselves, which keeps a long PDF quick. */
+const fold = (text: string) => text.replace(/\P{ASCII}/gu, foldChar);
 
 /** The text of the runs with every space taken out, and for each of its
  * characters, the run and the place in it that it came from. Spaces are
@@ -53,8 +51,8 @@ function widthOf(char: string): number {
   return 0.54;
 }
 
-/** Text folded the way a quote is matched, with spaces removed. */
-export const squeeze = (text: string): string => fold(text).replace(/\s+/g, "");
+/** Text as a quote is matched against it: folded, without its spaces. */
+export const squeeze = (text: string) => fold(text).replace(/\s+/g, "");
 
 /** Every place `needle` starts in `haystack`. */
 function starts(haystack: string, needle: string): number[] {
