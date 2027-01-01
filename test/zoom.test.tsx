@@ -83,23 +83,21 @@ beforeEach(() => {
     const rows = [
       ...(this.parentElement?.querySelectorAll<HTMLElement>('[data-side="current"]') ?? []),
     ];
-    return rows
-      .slice(0, rows.indexOf(this))
-      .reduce(
-        (top, page) =>
-          top +
-          32 +
-          Math.max(
-            styled(page),
-            styled(
-              page.parentElement?.querySelector(
-                `[data-side="before"][data-page="${page.dataset.page}"]`,
-              ),
+    return rows.slice(0, rows.indexOf(this)).reduce(
+      (top, page) =>
+        top +
+        32 +
+        Math.max(
+          styled(page),
+          styled(
+            page.parentElement?.querySelector(
+              `[data-side="before"][data-page="${page.dataset.page}"]`,
             ),
           ),
-        // Comparing, each side's version is named above its pages.
-        GUTTER + (this.closest("[data-compare]") ? 32 : 0),
-      );
+        ),
+      // Comparing, each side's version is named above its pages.
+      GUTTER + (this.closest("[data-compare]") ? 32 : 0),
+    );
   });
   host = document.createElement("div");
   document.body.append(host);
