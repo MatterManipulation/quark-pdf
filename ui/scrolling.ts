@@ -2,6 +2,10 @@ import { type RefObject, useCallback, useEffect, useRef } from "react";
 import { boxesOf, type Comment, pageOf } from "../src/model.js";
 import { around } from "./marks.js";
 
+/** How many screens away a place still slides into view. Farther, it is gone to
+ * at once: sliding there would draw every page on the way first. */
+const SLIDES = 2;
+
 /** Scrolling `desk`'s pages to a page, or to a thread on one: at once once
  * they are `drawn`, or as soon as they are (a thread on another version is
  * read on that version). A page asked for by the window's place (an agent
@@ -22,11 +26,14 @@ export function useScrolling(
       );
       const scroller = desk.current;
       if (!element || !scroller) return;
-      const top =
+      const top = Math.max(
+        0,
         y === undefined
           ? element.offsetTop - gutter
-          : element.offsetTop + y * element.offsetHeight - scroller.clientHeight / 3;
-      scroller.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+          : element.offsetTop + y * element.offsetHeight - scroller.clientHeight / 3,
+      );
+      const far = Math.abs(top - scroller.scrollTop) > SLIDES * scroller.clientHeight;
+      scroller.scrollTo({ top, behavior: far ? "instant" : "smooth" });
     },
     [desk, gutter],
   );
