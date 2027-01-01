@@ -207,7 +207,7 @@ it.effect("a page too large to send answers as much of its text as fits, cut at 
   }),
 );
 
-it.effect("a document of thousands of changed pages answers with an outline that fits", () =>
+it.effect("an outline and pages fit beside thousands of changed pages", () =>
   Effect.gen(function* () {
     const pages = 5000;
     const library = manyDocuments(1);
@@ -227,7 +227,8 @@ it.effect("a document of thousands of changed pages answers with an outline that
         JSON.stringify({
           format: 2,
           pages: changed.map((n) => ({
-            text: `第${n}章 ${"図書館の利用と記録について".repeat(8)}`,
+            // The last is a poster, too large for an answer.
+            text: `第${n}章 ${"図書館の利用と記録について".repeat(8)}${n === pages ? "\nposter".repeat(20_000) : ""}`,
             width: 600,
             height: 800,
           })),
@@ -239,5 +240,14 @@ it.effect("a document of thousands of changed pages answers with an outline that
     const read = parsed(answer);
     expect(read.outline).toMatch(/^1: 第1章/);
     expect(read.next).toMatch(/only one page in \d+ is listed.*: give pages/);
+    const some = yield* q.agent.mcp("matter_pdf_read", { document: "d0001", pages: "1-4999" });
+    expect(textBytes(some as never)).toBeLessThanOrEqual(QUARK_LIMITS.agentResultBytes);
+    const { pages: first, more } = parsed(some);
+    expect(first.length).toBeGreaterThan(50);
+    expect(more).toContain(`before page ${first.length + 1};`);
+    // A page too large alone is cut to what the changed pages leave.
+    const poster = yield* q.agent.mcp("matter_pdf_read", { document: "d0001", pages: "5000" });
+    expect(textBytes(poster as never)).toBeLessThanOrEqual(QUARK_LIMITS.agentResultBytes);
+    expect(parsed(poster).pages[0].cut).toMatch(/^Cut at a line's end to its first /);
   }),
 );

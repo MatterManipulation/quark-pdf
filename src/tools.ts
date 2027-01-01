@@ -93,7 +93,7 @@ const readText = Effect.fn(function* (input: InputOf<"read">) {
   // is cut to fit when it alone is too large; then where to go on from.
   const { page: pages, rest } = pageFrom(wanted, 0, {
     most: wanted.length,
-    room: TEXT_BUDGET,
+    room: TEXT_BUDGET - jsonBytes(about),
     answer: (page) => ({ page, text: pageTexts[page - 1]?.text ?? "" }),
     cut: (page, room) => {
       const whole = pageTexts[page - 1]?.text ?? "";
