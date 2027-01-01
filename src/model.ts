@@ -72,7 +72,7 @@ export const commentSchema = Schema.Struct({
   /** The latest version when it was resolved: the one that dealt with it. */
   resolvedIn: Schema.optionalKey(Schema.Finite.check(Schema.isInt())),
   replies: Schema.Array(replySchema),
-  /** Whether `snapshots/<id>.png` holds the marked part of the page as the person saw it. */
+  /** Whether `snapshotFile` holds the marked part of the page as the person saw it. */
   snapshot: Schema.optionalKey(Schema.Boolean),
   /** Its picture was left out of an answer that had no room for it: the next
    * feedback sends it first. */
@@ -224,10 +224,19 @@ export const pageOf = (anchor: Readonly<Anchor>): number | undefined =>
 export const boxesOf = (anchor: Readonly<Anchor>): readonly Box[] =>
   anchor.kind === "text" ? anchor.boxes : anchor.kind === "area" ? [anchor.box] : [];
 /** Where to read a version's file, and its page texts beside it. */
-/** How a PNG's bytes begin: a snapshot or a drawn page is one only so. */
-export const PNG = [0x89, 0x50, 0x4e, 0x47];
+/** How a PNG's bytes begin, and a JPEG's. */
+const PNG = [0x89, 0x50, 0x4e, 0x47];
+const JPEG = [0xff, 0xd8, 0xff];
+/** What a snapshot or a drawn page is, by how its bytes begin; none when neither. */
+export const kindOf = (data: Uint8Array): "image/png" | "image/jpeg" | undefined =>
+  PNG.every((byte, index) => data[index] === byte)
+    ? "image/png"
+    : JPEG.every((byte, index) => data[index] === byte)
+      ? "image/jpeg"
+      : undefined;
 export const versionFile = (document: string, n: number) => `documents/${document}/v${n}.pdf`;
 export const textFile = (document: string, n: number) => `documents/${document}/v${n}.text.json`;
+/** A comment's picture: a JPEG, or a PNG, as every one once was, under this one name. */
 export const snapshotFile = (comment: string) => `snapshots/${comment}.png`;
 /** Comments in reading order: by version, newest first, then by page and
  * where on the page, notes on the whole version first. */

@@ -10,7 +10,7 @@ import type { Drawing } from "./drawing.js";
 import { NO_DOCUMENT, PAGES_NOT_FOUND } from "./errors.js";
 import { readGiven } from "./given.js";
 import { changeIfThere, find, PdfLibrary, versionOf } from "./library.js";
-import { snapshotFile } from "./model.js";
+import { kindOf, snapshotFile } from "./model.js";
 import { pageCount, unread } from "./pdf-text.js";
 import { pagesIn } from "./ranges.js";
 import { type Feedback, type InputOf, LOOK_MOST_PAGES, LOOK_WIDTH } from "./service.js";
@@ -105,7 +105,8 @@ export const markedPictures = Effect.fn(function* (
     const image = yield* Effect.promise(() =>
       readFile(library.path(snapshotFile(id))).catch(() => undefined),
     );
-    if (!image) continue;
+    const mimeType = image && kindOf(image);
+    if (!mimeType) continue;
     if (sent === PICTURES_PER_ANSWER || spent + image.length > PICTURE_BUDGET) {
       skipped.push(id);
       continue;
@@ -117,7 +118,7 @@ export const markedPictures = Effect.fn(function* (
       {
         text: `Thread ${id}${thread?.page ? `, page ${thread.page}` : ""} of v${thread?.version}: what the person marked, as they saw it.`,
       },
-      { image, mimeType: "image/png" },
+      { image, mimeType },
     );
   }
   // What went no longer waits; what had no room waits for the next read.

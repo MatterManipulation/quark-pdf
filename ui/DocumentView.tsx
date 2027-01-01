@@ -189,7 +189,6 @@ function Workspace({
   const drawn = Boolean(measured && isCurrent && (!before || previous.kind !== "loading"));
   const gutter = gutterFor(deskWidth);
   const { zoom, scale, zoomTo } = useZoom(
-    desk,
     fitScale(deskWidth - gutter * (before ? 3 : 2), widest + widestBefore),
   );
 

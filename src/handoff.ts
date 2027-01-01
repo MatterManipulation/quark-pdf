@@ -8,7 +8,7 @@ import * as Stream from "effect/Stream";
 import { views } from "../ui/views.js";
 import { AGENT_CHANGED, AGENT_GONE } from "./errors.js";
 import { handOffMessage } from "./feedback.js";
-import { announce, changeDocument, find, now, PdfLibrary } from "./library.js";
+import { announce, changeDocument, find, type LibraryDraft, now, PdfLibrary } from "./library.js";
 import { type Agent, agentName, type PdfDocument } from "./model.js";
 
 /** Whom the person chose (`to`): the document's agent, or Matter's own,
@@ -172,13 +172,16 @@ export const takeBack = Effect.fn(function* (id: string) {
   });
 });
 
-/** An agent answers that nothing needed changing: the hand-off ends with no version. */
+/** An agent answers that nothing needed changing: the hand-off ends with no
+ * version, in one save with its answers to threads (`answer`). */
 export const handBack = Effect.fn(function* (
   id: string,
   by: { readonly name?: string; readonly note: string },
+  answer: (draft: LibraryDraft) => void,
 ) {
   const document = yield* find(id);
-  yield* changeDocument(id, (kept) => {
+  yield* changeDocument(id, (kept, draft) => {
+    answer(draft);
     delete kept.handoff;
   });
   yield* announce({
