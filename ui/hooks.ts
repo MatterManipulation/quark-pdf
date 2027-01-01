@@ -3,8 +3,6 @@ import type { Loaded } from "./assets.js";
 import { useAsset } from "./assets.js";
 import { type LoadedPdf, loadPdf } from "./pdfjs.js";
 
-export type { LoadedPdf };
-
 /** Whether `element` is within `margin` pixels of what `root` shows: a page
  * is drawn only near where the person reads. */
 export function useNear(

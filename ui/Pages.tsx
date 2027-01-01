@@ -1,6 +1,6 @@
 import { type CSSProperties, Fragment, type ReactNode, type RefObject } from "react";
-import type { LoadedPdf } from "./hooks.js";
 import { PageView } from "./PageView.js";
+import type { LoadedPdf } from "./pdfjs.js";
 
 /** A version as drawn: its number and its read PDF. */
 interface Side {
