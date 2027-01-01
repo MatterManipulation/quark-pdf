@@ -1,9 +1,6 @@
-// pdf.js in the window: it parses on the window's own thread, with the
-// worker's code bundled in, as the build carries no worker file to load.
-import { getDocument, type PDFDocumentProxy } from "pdfjs-dist";
-import * as worker from "pdfjs-dist/build/pdf.worker.mjs";
-
-(globalThis as { pdfjsWorker?: unknown }).pdfjsWorker = worker;
+// The PDFs the window draws, read with pdf.js.
+import type { PDFDocumentLoadingTask, PDFDocumentProxy } from "pdfjs-dist";
+import { pdfjs } from "./carried-pdfjs.js";
 
 export type { PDFDocumentProxy };
 
@@ -12,6 +9,17 @@ export type { PDFDocumentProxy };
  * through it; a draft's drawing reads its file anew (`drawPages`). */
 const open = new Map<string, { pdf: Promise<PDFDocumentProxy>; close(): void }>();
 const KEEP = 8;
+
+/** Starts reading the PDF at `url`, its file and pdf.js asked for at once. */
+async function read(url: string, signal?: AbortSignal): Promise<PDFDocumentLoadingTask> {
+  const file = async () => {
+    const response = await fetch(url, signal ? { signal } : {});
+    if (!response.ok) throw new Error("The PDF's file couldn't be read.");
+    return new Uint8Array(await response.arrayBuffer());
+  };
+  const [data, { getDocument, worker }] = await Promise.all([file(), pdfjs()]);
+  return getDocument({ data, worker, verbosity: 0 });
+}
 
 /** The PDF at `url` (a `client.fileUrl` link), opened once and kept a while. */
 export function loadPdf(url: string): Promise<PDFDocumentProxy> {
@@ -22,16 +30,11 @@ export function loadPdf(url: string): Promise<PDFDocumentProxy> {
     open.set(url, kept);
     return kept.pdf;
   }
-  let task: ReturnType<typeof getDocument> | undefined;
-  const pdf = fetch(url)
-    .then((response) => {
-      if (!response.ok) throw new Error("The PDF's file couldn't be read.");
-      return response.arrayBuffer();
-    })
-    .then((data) => {
-      task = getDocument({ data: new Uint8Array(data), verbosity: 0 });
-      return task.promise;
-    });
+  let task: PDFDocumentLoadingTask | undefined;
+  const pdf = read(url).then((reading) => {
+    task = reading;
+    return task.promise;
+  });
   open.set(url, { pdf, close: () => void task?.destroy() });
   pdf.catch(() => open.delete(url));
   for (const [oldest, entry] of open) {
@@ -61,9 +64,7 @@ async function readOnce<A>(
   signal: AbortSignal | undefined,
   use: (pdf: PDFDocumentProxy) => Promise<A>,
 ): Promise<A> {
-  const response = await fetch(url, signal ? { signal } : {});
-  if (!response.ok) throw new Error("The PDF's file couldn't be read.");
-  const task = getDocument({ data: new Uint8Array(await response.arrayBuffer()), verbosity: 0 });
+  const task = await read(url, signal);
   const stop = () => void task.destroy();
   signal?.addEventListener("abort", stop);
   try {

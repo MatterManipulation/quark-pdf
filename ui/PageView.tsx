@@ -1,4 +1,4 @@
-import { TextLayer } from "pdfjs-dist";
+import type { TextLayer } from "pdfjs-dist";
 import {
   type CSSProperties,
   type ReactNode,
@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { pdfjs } from "./carried-pdfjs.js";
 import { useNear } from "./hooks.js";
 import type { PDFDocumentProxy } from "./pdfjs.js";
 
@@ -116,6 +117,8 @@ export function PageView({
       if (!container) return;
       const fresh = window.document.createElement("div");
       fresh.className = "textLayer";
+      const { TextLayer } = await pdfjs();
+      if (cancelled) return;
       layer = new TextLayer({
         textContentSource: page.streamTextContent({
           includeMarkedContent: true,

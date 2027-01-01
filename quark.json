@@ -8,6 +8,10 @@
     "width": 1180,
     "height": 820
   },
+  "files": [
+    "node_modules/pdfjs-dist/build/pdf.min.mjs",
+    "node_modules/pdfjs-dist/build/pdf.worker.min.mjs"
+  ],
   "guides": [
     {
       "title": "Start a document",

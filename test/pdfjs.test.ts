@@ -4,25 +4,26 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { drawPages, thumbnail } from "../ui/pdfjs.js";
 
-vi.mock("pdfjs-dist/build/pdf.worker.mjs", () => ({}));
-vi.mock("pdfjs-dist", () => ({
-  getDocument: ({ data }: { data: Uint8Array }) => ({
-    promise: Promise.resolve({
-      getPage: async () => ({
-        getViewport: ({ scale }: { scale: number }) => ({
-          width: 612 * scale,
-          height: 792 * scale,
+vi.mock("../ui/carried-pdfjs.js", () => ({
+  pdfjs: async () => ({
+    getDocument: ({ data }: { data: Uint8Array }) => ({
+      promise: Promise.resolve({
+        getPage: async () => ({
+          getViewport: ({ scale }: { scale: number }) => ({
+            width: 612 * scale,
+            height: 792 * scale,
+          }),
+          render: ({ canvas }: { canvas: HTMLCanvasElement }) => {
+            canvas.dataset.bytes = [...data].join("");
+            return {
+              promise: Promise.resolve(),
+              _internalRenderTask: { _useRequestAnimationFrame: true },
+            };
+          },
         }),
-        render: ({ canvas }: { canvas: HTMLCanvasElement }) => {
-          canvas.dataset.bytes = [...data].join("");
-          return {
-            promise: Promise.resolve(),
-            _internalRenderTask: { _useRequestAnimationFrame: true },
-          };
-        },
       }),
+      destroy: async () => undefined,
     }),
-    destroy: async () => undefined,
   }),
 }));
 

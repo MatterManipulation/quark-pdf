@@ -20,14 +20,16 @@ import { views } from "../ui/views.js";
 
 // pdf.js lays a page's text over it from the PDF's own stream: stood in for,
 // as the pages here are drawn by hand.
-vi.mock("pdfjs-dist", () => ({
-  TextLayer: class {
-    constructor(private readonly given: { container: HTMLElement }) {}
-    async render() {
-      this.given.container.textContent = "Text of the page";
-    }
-    cancel() {}
-  },
+vi.mock("../ui/carried-pdfjs.js", () => ({
+  pdfjs: async () => ({
+    TextLayer: class {
+      constructor(private readonly given: { container: HTMLElement }) {}
+      async render() {
+        this.given.container.textContent = "Text of the page";
+      }
+      cancel() {}
+    },
+  }),
 }));
 /** What the sidebar says it picked, which a drawer over the page puts itself away for. */
 const picks = vi.hoisted((): number[] => []);

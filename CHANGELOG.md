@@ -8,6 +8,8 @@
 
 - Keys chosen for Open a PDF… work while typing a comment.
 
+- A phone loads Matter sooner, as what draws PDFs is loaded only once one is shown, and scrolling through pages with pictures or many fonts is smoother.
+
 - Agents can see PDF pages while Matter's window is covered, minimised or hidden, with the same annotations and layers as when it is shown.
 
 - Approval lines keep long or multiline document names on one line with the handback, version and answer clauses intact.
