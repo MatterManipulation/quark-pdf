@@ -12,10 +12,12 @@ import { io } from "./io.js";
 import {
   type Actor,
   announce,
+  type CommentDraft,
   changeComment,
   changeIfThere,
   commentOf,
   find,
+  type LibraryDraft,
   now,
   PdfLibrary,
   shortId,
@@ -171,27 +173,35 @@ export const comment = Effect.fn(function* (input: Commenting) {
   return made;
 });
 
-export const reply = Effect.fn(function* (id: string, body: string, by: Actor) {
-  const at = yield* now;
-  const made = shortId();
-  yield* changeComment(id, (kept) => {
+/** A reply, a status change, or both to apply to a thread. */
+export interface Answer {
+  readonly body?: string;
+  readonly by?: Actor;
+  readonly status?: "open" | "resolved";
+}
+
+/** Applies a reply, a status change, or both to `kept` in `draft`; returns
+ * the reply's id when a reply is added. */
+export function applyAnswer(
+  kept: CommentDraft,
+  draft: LibraryDraft,
+  change: Answer,
+  at: string,
+): string | undefined {
+  let made: string | undefined;
+  if (change.body && change.by) {
+    made = shortId();
     kept.replies.push({
       id: made,
-      author: by.author,
-      ...(by.name ? { name: by.name } : {}),
-      body: body.trim(),
+      author: change.by.author,
+      ...(change.by.name ? { name: change.by.name } : {}),
+      body: change.body.trim(),
       at,
     });
-  });
-  return made;
-});
-
-/** Resolves a thread, in the document's latest version, or opens it again. */
-export const setStatus = Effect.fn(function* (id: string, status: "open" | "resolved") {
-  const at = yield* now;
-  yield* changeComment(id, (kept, draft) => {
-    kept.status = status;
-    if (status === "resolved") {
+  }
+  if (change.status !== undefined) {
+    kept.status = change.status;
+    if (change.status === "resolved") {
       const latest = draft.documents.find((each) => each.id === kept.document)?.versions.at(-1);
       kept.resolvedAt = at;
       if (latest) kept.resolvedIn = latest.n;
@@ -199,7 +209,27 @@ export const setStatus = Effect.fn(function* (id: string, status: "open" | "reso
       delete kept.resolvedAt;
       delete kept.resolvedIn;
     }
+  }
+  return made;
+}
+
+/** Replies to a thread, changes its status, or both in one save. */
+export const answer = Effect.fn(function* (id: string, change: Answer) {
+  const at = yield* now;
+  let made: string | undefined;
+  yield* changeComment(id, (kept, draft) => {
+    made = applyAnswer(kept, draft, change, at);
   });
+  return made;
+});
+
+export const reply = Effect.fn(function* (id: string, body: string, by: Actor) {
+  return (yield* answer(id, { body, by })) ?? "";
+});
+
+/** Resolves a thread, in the document's latest version, or opens it again. */
+export const setStatus = Effect.fn(function* (id: string, status: "open" | "resolved") {
+  yield* answer(id, { status });
 });
 
 export const deleteComment = Effect.fn(function* (id: string) {

@@ -4,7 +4,7 @@ import { QUARK_LIMITS } from "@matter/sdk";
 import { callLine, type Describers, implement } from "@matter/sdk/backend";
 import * as Effect from "effect/Effect";
 import { agentLabel, caller } from "./callers.js";
-import { comment as addComment, reply as addReply, anchorFor, setStatus } from "./comments.js";
+import { comment as addComment, anchorFor, answer as answerComment } from "./comments.js";
 import type { Drawing } from "./drawing.js";
 import { COMMENT_NOT_FOUND, DOCUMENT_NOT_FOUND, NOTHING_TO_DO, PAGES_NOT_FOUND } from "./errors.js";
 import { documentsListed, feedbackOf, handOverNext, heldAs, onOf, summaryOf } from "./feedback.js";
@@ -157,10 +157,11 @@ const commentFor = Effect.fn(function* (input: InputOf<"comment">) {
 const replyFor = Effect.fn(function* ({ comment: id, body, resolve }: InputOf<"reply">) {
   yield* commentOf(id);
   if (!body && resolve === undefined) return yield* new NOTHING_TO_DO();
-  const made = body
-    ? yield* addReply(id, body, { author: "agent", name: yield* agentLabel() })
-    : undefined;
-  if (resolve !== undefined) yield* setStatus(id, resolve ? "resolved" : "open");
+  const by = body ? { author: "agent" as const, name: yield* agentLabel() } : undefined;
+  const made = yield* answerComment(id, {
+    ...(body && by ? { body, by } : {}),
+    ...(resolve !== undefined ? { status: resolve ? "resolved" : "open" } : {}),
+  });
   const thread = yield* commentOf(id);
   return {
     comment: id,
