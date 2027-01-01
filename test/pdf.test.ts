@@ -338,7 +338,12 @@ it.effect("an agent comment notification opens the commented older version", () 
 it.effect("an agent's comment on quoted text lands on the page that says it", () =>
   Effect.gen(function* () {
     const q = yield* run();
-    const file = yield* fileAt(q.dataDir, [["Revenue grew"], ["Next quarter looks good"]]);
+    const file = yield* fileAt(q.dataDir, [
+      ["Revenue grew"],
+      ["Next quarter looks good"],
+      ["The committee\u2019s \u201creport\u201d \u2014 agreed unanimously."],
+      ["Plain it's - dash text"],
+    ]);
     const { id } = yield* q.call(pdfService.addFile, { path: file });
     const thread = yield* q.agent.call(toolsService.comment, {
       document: id,
@@ -346,6 +351,18 @@ it.effect("an agent's comment on quoted text lands on the page that says it", ()
       body: "Should this say why?",
     });
     expect(thread).toMatchObject({ page: 2, on: "text" });
+    const plain = yield* q.agent.call(toolsService.comment, {
+      document: id,
+      quote: 'committee\'s "report" - agreed',
+      body: "Matches curly quotes and em-dash",
+    });
+    expect(plain).toMatchObject({ page: 3, on: "text" });
+    const curly = yield* q.agent.call(toolsService.comment, {
+      document: id,
+      quote: "it\u2019s \u2014 dash",
+      body: "Matches plain punctuation",
+    });
+    expect(curly).toMatchObject({ page: 4, on: "text" });
     const missing = yield* q.agent
       .call(toolsService.comment, { document: id, quote: "not on any page", body: "?" })
       .pipe(Effect.flip);

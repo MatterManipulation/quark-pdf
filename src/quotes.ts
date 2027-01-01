@@ -8,10 +8,15 @@ export interface TextRun {
   box: Box;
 }
 
-/** The forms of a character a quote may be typed in: a ligature as its
- * letters, curly quotes and dashes as plain ones. */
-function fold(char: string): string {
-  return repairText(char)
+const NON_ASCII = /\P{ASCII}/u;
+const NEEDS_REPAIR = /[\u0080-\u009f\uf001\uf002\ufb00-\ufb06]/;
+
+/** The forms of text a quote may be typed in: a ligature as its letters,
+ * curly quotes and dashes as plain ones. */
+function fold(text: string): string {
+  if (!NON_ASCII.test(text)) return text;
+  const repaired = NEEDS_REPAIR.test(text) ? repairText(text) : text;
+  return repaired
     .normalize("NFKC")
     .replace(/[‘’‚‛′]/g, "'")
     .replace(/[“”„‟″]/g, '"')
@@ -48,7 +53,8 @@ function widthOf(char: string): number {
   return 0.54;
 }
 
-const squeeze = (quote: string) => [...quote].map(fold).join("").replace(/\s+/g, "");
+/** Text folded the way a quote is matched, with spaces removed. */
+export const squeeze = (text: string): string => fold(text).replace(/\s+/g, "");
 
 /** Every place `needle` starts in `haystack`. */
 function starts(haystack: string, needle: string): number[] {
