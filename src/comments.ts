@@ -6,7 +6,6 @@ import { Palette } from "@matter/sdk/backend";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import { views } from "../ui/views.js";
-import { comparable } from "./diff.js";
 import { DOCUMENT_NOT_FOUND, PAGE_OUT_OF_RANGE, QUOTE_NOT_FOUND } from "./errors.js";
 import { io } from "./io.js";
 import {
@@ -34,7 +33,7 @@ import {
   type Version,
 } from "./model.js";
 import { pageRuns } from "./pdf-text.js";
-import { findQuote, textIn } from "./quotes.js";
+import { findQuote, squeeze, textIn } from "./quotes.js";
 import { texts } from "./versions.js";
 
 /** The largest snapshot kept of what the person marked. */
@@ -58,13 +57,18 @@ export const anchorFor = Effect.fn(function* (
     return page === undefined ? ({ kind: "version" } as const) : ({ kind: "page", page } as const);
   const library = yield* PdfLibrary;
   const pages = yield* texts(document.id, version.n);
-  const squeezed = comparable(quote).replace(/\s/g, "").toLowerCase();
+  const pagesWith = (form: (text: string) => string) => {
+    const wanted = form(quote);
+    return pages.flatMap((each, index) => (form(each.text).includes(wanted) ? [index + 1] : []));
+  };
+  // A page that has it just as typed comes before one that has it in another form.
   const candidates =
     page !== undefined
       ? [page]
-      : pages.flatMap((each, index) =>
-          each.text.replace(/\s/g, "").toLowerCase().includes(squeezed) ? [index + 1] : [],
-        );
+      : new Set([
+          ...pagesWith((text) => text.replace(/\s/g, "")),
+          ...pagesWith((text) => squeeze(text).toLowerCase()),
+        ]);
   const bytes = yield* io(() => readFile(library.path(version.file)));
   for (const candidate of candidates) {
     const runs = yield* pageRuns(bytes, candidate);

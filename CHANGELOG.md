@@ -28,4 +28,5 @@
 - Each cover shows version, date and handoff status beneath it. A first version reads **New**; **Stop waiting** has its own row in narrow sidebars.
 - Agent comments, replies and versions name the agent that wrote them. A handoff is one line in the conversation.
 - The document toolbar stays on one row in narrow windows, with marking tools as icons and the hand-off button named.
+- An agent can quote curly quotes, dashes and ligatures as plain ones without naming the page.
 - Enter sends a comment or reply; Shift+Enter starts a new line.

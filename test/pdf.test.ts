@@ -361,7 +361,14 @@ it.effect("a box on a page kept as having no text is saved without reading the P
 it.effect("an agent's comment on quoted text lands on the page that says it", () =>
   Effect.gen(function* () {
     const q = yield* run();
-    const file = yield* fileAt(q.dataDir, [["Revenue grew"], ["Next quarter looks good"]]);
+    const file = yield* fileAt(q.dataDir, [
+      ["Revenue grew"],
+      ["Next quarter looks good"],
+      ["The committee\u2019s \u201creport\u201d \u2014 agreed unanimously."],
+      ["Plain it's - dash text"],
+      ["The years 1990\u20131995"],
+      ["The years 1990-1995"],
+    ]);
     const { id } = yield* q.call(pdfService.addFile, { path: file });
     const thread = yield* q.agent.call(toolsService.comment, {
       document: id,
@@ -369,6 +376,24 @@ it.effect("an agent's comment on quoted text lands on the page that says it", ()
       body: "Should this say why?",
     });
     expect(thread).toMatchObject({ page: 2, on: "text" });
+    const plain = yield* q.agent.call(toolsService.comment, {
+      document: id,
+      quote: 'committee\'s "report" - agreed',
+      body: "Matches curly quotes and em-dash",
+    });
+    expect(plain).toMatchObject({ page: 3, on: "text" });
+    const curly = yield* q.agent.call(toolsService.comment, {
+      document: id,
+      quote: "it\u2019s \u2014 dash",
+      body: "Matches plain punctuation",
+    });
+    expect(curly).toMatchObject({ page: 4, on: "text" });
+    const exact = yield* q.agent.call(toolsService.comment, {
+      document: id,
+      quote: "1990-1995",
+      body: "As typed, though a page before has it with a long dash",
+    });
+    expect(exact).toMatchObject({ page: 6, on: "text" });
     const missing = yield* q.agent
       .call(toolsService.comment, { document: id, quote: "not on any page", body: "?" })
       .pipe(Effect.flip);
