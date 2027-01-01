@@ -151,7 +151,7 @@ test("a page of an open version comes once the connection is back", async () => 
     server.asked = [];
     const text = textOf(pdf, 2);
     await vi.waitFor(() => expect(server.asked).not.toEqual([]));
-    expect(await askedAgainIn(100), lost).toEqual([2, 6, 14, 30, 60, 90]);
+    expect(await askedAgainIn(40), lost).toEqual([2, 6, 14, 24, 34]);
     server.is = "up";
     await vi.advanceTimersByTimeAsync(20_000);
     expect(await text).toBe("Page 2");
