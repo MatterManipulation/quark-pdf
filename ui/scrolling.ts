@@ -22,11 +22,15 @@ export function useScrolling(
       );
       const scroller = desk.current;
       if (!element || !scroller) return;
-      const top =
+      const top = Math.max(
+        0,
         y === undefined
           ? element.offsetTop - gutter
-          : element.offsetTop + y * element.offsetHeight - scroller.clientHeight / 3;
-      scroller.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+          : element.offsetTop + y * element.offsetHeight - scroller.clientHeight / 3,
+      );
+      // Sliding more than two screens would draw every page on the way first.
+      const far = Math.abs(top - scroller.scrollTop) > 2 * scroller.clientHeight;
+      scroller.scrollTo({ top, behavior: far ? "instant" : "smooth" });
     },
     [desk, gutter],
   );

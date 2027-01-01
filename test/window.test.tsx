@@ -8,7 +8,7 @@ import { testClient, testPeers, testWindowPort } from "@matter/testing";
 import type { WindowLocation } from "@matter/ui";
 import { act, Suspense, useRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import type { Library } from "../src/model.js";
 import { type PageDrawing, pagesService, pdfService } from "../src/service.js";
 import ui from "../ui/index.js";
@@ -800,6 +800,41 @@ test("a thread's Reply box shows once the person picks the thread, and leaves th
   await act(async () => body.click());
   expect(replyBox()).not.toBeNull();
   expect(document.activeElement).not.toBe(replyBox());
+});
+
+test("a thread near the page read slides into view; one far away is gone to at once", async () => {
+  laidOut();
+  Element.prototype.scrollIntoView ??= () => undefined;
+  Element.prototype.scrollTo ??= () => undefined;
+  // A screen as tall as a page, and pages one under another.
+  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(800);
+  vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    return (Number(this.dataset.page ?? 1) - 1) * 800;
+  });
+  const scrolled = vi.spyOn(Element.prototype, "scrollTo").mockReturnValue();
+  onTestFinished(() => void vi.restoreAllMocks());
+  vi.mocked(pageSizes).mockResolvedValue(
+    Array.from({ length: 60 }, () => ({ width: 612, height: 792 })),
+  );
+  vi.mocked(loadPdf).mockResolvedValue(pdfDrawn(Promise.resolve()));
+  const on = (page: number) => ({
+    ...thread(`p${page}`, 1, `On ${page}`),
+    anchor: { kind: "page" as const, page },
+  });
+  const run = runOf({ "workspace.state": reviewed(1, [on(2), on(50)]) });
+  await draw(run, { view: "review", params: { id: "d1" } }, "View");
+  const pick = (page: number) =>
+    act(async () =>
+      [...document.querySelectorAll<HTMLElement>(".pdf-thread-where")]
+        .find((each) => each.textContent?.includes(`Page ${page}`))
+        ?.click(),
+    );
+  await pick(2);
+  expect(scrolled.mock.lastCall).toEqual([{ top: 800 - 800 / 3, behavior: "smooth" }]);
+  await pick(50);
+  expect(scrolled.mock.lastCall).toEqual([{ top: 49 * 800 - 800 / 3, behavior: "instant" }]);
 });
 
 test("a quote's pin is in the page's margin beside its line, and two on one line sit apart", async () => {
