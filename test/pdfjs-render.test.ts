@@ -114,7 +114,9 @@ async function longVersion(pageBytes = PAGE_BYTES) {
     asked: [] as { range: string | null; bytes: number }[],
   };
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-  vi.stubGlobal("fetch", async (_url: string, init?: RequestInit) => {
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    // pdf.js asks for standard fonts too, which the package doesn't carry.
+    if (!url.endsWith(".pdf")) return new Response(null, { status: 404 });
     init?.signal?.throwIfAborted();
     const range = new Headers(init?.headers).get("range");
     const [begin = 0, end = file.length - 1] = (range?.slice(6).split("-") ?? []).map(Number);

@@ -8,6 +8,16 @@ import { afterEach, expect, test, vi } from "vitest";
 import quark from "../quark.json" with { type: "json" };
 import { drawPages, loadPdf } from "../ui/pdfjs.js";
 
+// The files the package carries, as they are; Node runs the worker's here.
+vi.mock("../ui/carried-pdfjs.js", () => ({
+  pdfjs: async () => {
+    const [library = "", worker] = quark.files.map((file) => pathToFileURL(file).href);
+    const pdfjs = await import(library);
+    pdfjs.GlobalWorkerOptions.workerSrc = worker;
+    return pdfjs;
+  },
+}));
+
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -63,8 +73,14 @@ test.each(Object.entries(SCANS))("a scan saved as %s is drawn", async (filter, s
     async (url: string) =>
       new Response(new Uint8Array(url.startsWith(files) ? await decoder(url) : bytes)),
   );
-  const other = await loadPdf(`file:///other-${filter}.pdf`);
-  const [drawing = ""] = await drawPages("file:///scan.pdf", [1], 16, new AbortController().signal);
+  const other = await loadPdf(`file:///other-${filter}.pdf`, bytes.length);
+  const [drawing = ""] = await drawPages(
+    "file:///scan.pdf",
+    undefined,
+    [1],
+    16,
+    new AbortController().signal,
+  );
   const context = createCanvas(16, 16).getContext("2d");
   context.drawImage(await loadImage(Buffer.from(drawing, "base64")), 0, 0);
   const at = (x: number) => context.getImageData(x, 8, 1, 1).data[0];

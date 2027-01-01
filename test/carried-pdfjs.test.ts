@@ -28,7 +28,7 @@ test("pdf.js lost with the connection is asked for again, from the files the pac
   });
   await expect(pdfjs()).rejects.toThrow("Failed to fetch");
   await expect(pdfjs()).rejects.toThrow("Failed to fetch");
-  const carried = quark.files.map((file) => basename(file));
+  const carried = quark.files.filter((file) => file.endsWith(".mjs")).map((file) => basename(file));
   expect(asked).toEqual([...carried, ...carried]);
 });
 
