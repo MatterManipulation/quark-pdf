@@ -8,6 +8,7 @@ import {
   handOffMessage,
   summaryOf,
 } from "../src/feedback.js";
+import { findIn } from "../src/finding.js";
 import type { Comment, PdfDocument } from "../src/model.js";
 import { outlineOf } from "../src/outline.js";
 import { jsonBytes } from "../src/paging.js";
@@ -93,6 +94,95 @@ test("a range of pages", () => {
   expect(pagesIn("9-20", 10)).toEqual([9, 10]);
   expect(pagesIn("11", 10)).toBeUndefined();
   expect(pagesIn("two", 10)).toBeUndefined();
+});
+
+/** What a find of `words` shows of a one-page text, if it has them. */
+const passage = (text: string, words: string) => findIn([text], [1], words).found[0]?.passage;
+
+test("words are found in any order, as a PDF may break them", () => {
+  const page = `${"Before. ".repeat(40)}Staff wore coats when the boi-\nler at Harrow Street failed.${" After.".repeat(40)}`;
+  expect(passage(page, "“Harrow street” BOILER")).toMatch(
+    /^….* Staff wore coats when the boi- ler at Harrow Street failed\. .*…$/,
+  );
+  expect(passage(page, "Harrow fire")).toBeUndefined();
+  expect(passage("The committee’s well-\nknown (1,312) readers", "committee's wellknown")).toBe(
+    "…The committee’s well- known (1,312) readers…",
+  );
+  expect(passage("第3章 図書館\n委員会", "図書館委員会")).toBeDefined();
+  expect(passage("第 3 章", "第3章")).toBeDefined();
+  expect(passage("ห้องสมุด ประชาชน", "ห้องสมุดประชาชน")).toBeDefined();
+  expect(passage("독서 모임은 도서\n관에서 열린다", "도서관에서")).toBeDefined();
+  expect(passage("\ufedb\ufe98\ufe8e\ufe8f", "كتاب")).toBe("…كتاب…");
+  expect(passage("un cafe\u0301", "café")).toBeDefined();
+  expect(passage("Any text", "—")).toBeUndefined();
+  expect(passage("qui eſt util-\niſée", "UTILISÉE")).toBe("…qui eſt util- iſée…");
+});
+
+test("a word isn't found across its neighbours, nor a number in another", () => {
+  expect(passage("the resulting file", "there")).toBeUndefined();
+  expect(passage("the\nresulting file", "there")).toBeUndefined();
+  expect(passage("the printer is known", "risk")).toBeUndefined();
+  expect(passage("도서 관리", "도서관")).toBeUndefined();
+  expect(passage("Contents 1 2", "12")).toBeUndefined();
+  expect(passage("Page 17 of 20", "page 7")).toBeUndefined();
+  expect(passage("pages 20–21", "2021")).toBeUndefined();
+  expect(passage("pages 20–21", "20-21")).toBeDefined();
+  expect(passage("in 2021", "20-21")).toBeUndefined();
+  expect(passage("room 12", "1-2")).toBeUndefined();
+});
+
+test("a find shows where most of its words are, whole ones before parts of others", () => {
+  const far = "x ".repeat(200);
+  expect(passage(`The start. ${far}Modern art sells.`, "art")).toMatch(/ Modern art sells\.…$/);
+  expect(passage(`The start. ${far}`, "art")).toMatch(/^…The start\. /);
+  expect(passage(`Harrow ${far}the boiler at Harrow`, "harrow boiler")).toMatch(
+    / the boiler at Harrow…$/,
+  );
+  // One longer than the passage is shown whole.
+  const long = `${"ab-".repeat(60)}ab`;
+  expect(passage(`${far}${long}`, long)).toContain(`x ${long}`);
+  // Neither edge falls inside a character of two code units.
+  for (const pad of ["", "x"])
+    expect(passage(`${"📚".repeat(90)}${pad}boiler${pad}${"📚".repeat(90)}`, "boiler")).not.toMatch(
+      /\p{Surrogate}/u,
+    );
+});
+
+test("a find names the pages it shows no passage of, and says which have no text", () => {
+  const texts = Array.from({ length: 40 }, (_, n) => (n === 2 ? " " : "図書館 委員会"));
+  const all = texts.map((_, n) => n + 1);
+  const { found, more, searched } = findIn(texts, [2, 3, ...all.slice(3, 39)], "図書館");
+  expect(found).toHaveLength(30);
+  expect(more).toContain("7 more pages have them: 33-39.");
+  expect(searched).toBe("38 pages, 1 with no text to find: matter_pdf_look shows them.");
+  // More than a range can name: where to go on from.
+  const odd = Array.from({ length: 400 }, (_, n) => (n % 2 ? "x" : "図書館"));
+  const many = findIn(odd, [...odd.keys()].slice(1), "図書館");
+  expect(many.more).toBe(
+    '170 more pages have them: go on with `pages` "61-399", or give more words.',
+  );
+  expect(findIn(["Any text"], [1], "“—”")).toEqual({
+    found: [],
+    searched: "Nothing: `find` has only marks, and no word to find.",
+  });
+});
+
+test("no find is slow on a page made to be: it grows with the page alone", () => {
+  const hostile: [page: string, find: string][] = [
+    ["관\n\n".repeat(3000), "관".repeat(148)],
+    ["A-C-D-".repeat(1500), `${"A-C-D-".repeat(12)}x`],
+    ["-".repeat(10_000), `“${"-".repeat(60)}x`],
+    ["- ".repeat(5000), "a-'".repeat(66)],
+    ["図 ".repeat(5000), `${"図".repeat(199)}x`],
+    [
+      `${"a ".repeat(5000)}${"bcdefghijklmnopqrstuvwxyz".split("").join(" ")}`,
+      "a b c d e f g h i j k l",
+    ],
+  ];
+  const started = performance.now();
+  for (const [page, find] of hostile) passage(page, find);
+  // Together they take some 30 ms; a pattern took minutes on the first.
+  expect(performance.now() - started).toBeLessThan(2000);
 });
 
 test("text a PDF's map got wrong reads right", () => {

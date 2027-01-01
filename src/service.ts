@@ -33,6 +33,7 @@ import {
   pageNumber,
   READ_PDF_MS,
 } from "./model.js";
+import { RANGE_MOST } from "./ranges.js";
 
 const document = { document: Schema.String };
 const comment = { comment: Schema.String };
@@ -222,6 +223,10 @@ const readSchema = Schema.Struct({
       }),
     ),
   ),
+  found: Schema.optionalKey(
+    Schema.Array(Schema.Struct({ page: pageNumber, passage: Schema.String })),
+  ),
+  searched: Schema.optionalKey(Schema.String),
   more: Schema.optionalKey(Schema.String),
 });
 const publishSchema = Schema.Struct({
@@ -264,7 +269,7 @@ const versionRef = Schema.optionalKey(
   pageNumber.annotate({ description: "A version's number; the latest unless given." }),
 );
 /** A range of pages an agent writes, such as "1-3, 6". */
-const range = Schema.String.check(Schema.isMaxCodePoints(200));
+const range = Schema.String.check(Schema.isMaxCodePoints(RANGE_MOST));
 export const LOOK_MOST_PAGES = 4;
 export const LOOK_WIDTH = 800;
 export const toolsService = defineService("tools", {
@@ -322,7 +327,11 @@ export const toolsService = defineService("tools", {
       document: documentRef,
       version: versionRef,
       pages: Schema.optionalKey(range).annotate({
-        description: 'A range of pages, such as "1-3, 6".',
+        description: 'Such as "1-3, 6".',
+      }),
+      find: Schema.optionalKey(Schema.String.check(Schema.isMaxCodePoints(200))).annotate({
+        description:
+          "Finds pages with all these words, even inside others. Never for a quote to comment on: matter_pdf_comment finds it.",
       }),
     },
     output: readSchema,
@@ -331,7 +340,7 @@ export const toolsService = defineService("tools", {
     tool: {
       title: "Read a version's text",
       description:
-        "The text of a version's pages (the latest unless `version`), and its PDF's path. Without `pages`, a long document answers with an outline to choose pages from.",
+        "A version's text, and its PDF's path. Without `pages` or `find`, a long document answers with an outline.",
       read: true,
     },
   },

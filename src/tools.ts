@@ -8,6 +8,7 @@ import { comment as addComment, anchorFor, answer as answerComment } from "./com
 import type { Drawing } from "./drawing.js";
 import { COMMENT_NOT_FOUND, DOCUMENT_NOT_FOUND, NOTHING_TO_DO, PAGES_NOT_FOUND } from "./errors.js";
 import { documentsListed, feedbackOf, handOverNext, heldAs, onOf, summaryOf } from "./feedback.js";
+import { findIn } from "./finding.js";
 import { pickUp } from "./handoff.js";
 import { commentOf, find, PdfLibrary, versionOf } from "./library.js";
 import { pageOf } from "./model.js";
@@ -69,7 +70,7 @@ const readText = Effect.fn(function* (input: InputOf<"read">) {
     pageCount: version.pages,
     ...(version.changed ? { changedFromPrevious: version.changed } : {}),
   };
-  if (!input.pages && chars > OUTLINE_ABOVE) {
+  if (!input.pages && !input.find && chars > OUTLINE_ABOVE) {
     const { outline, every } = outlineOf(
       pageTexts.map((page) => page.text),
       TEXT_BUDGET - jsonBytes(about),
@@ -89,6 +90,10 @@ const readText = Effect.fn(function* (input: InputOf<"read">) {
       range: input.pages ?? "",
       pages: pageTexts.length,
     });
+  if (input.find) {
+    const pages = pageTexts.map((page) => page.text);
+    return { ...about, ...findIn(pages, wanted, input.find) };
+  }
   // As many whole pages as an answer holds, from the first asked for, which
   // is cut to fit when it alone is too large; then where to go on from.
   const { page: pages, rest } = pageFrom(wanted, 0, {

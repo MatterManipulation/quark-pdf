@@ -127,6 +127,34 @@ it.effect("returns an outline for long text and coded refusals for invalid pages
     expect(result.code).toBe("PAGES_NOT_FOUND");
   }),
 );
+it.effect("finds the pages that have every word, among those asked for", () =>
+  Effect.gen(function* () {
+    const q = yield* run();
+    const file = yield* fileAt(
+      q.dataDir,
+      Array.from({ length: 20 }, (_, i) => [
+        `Page ${i + 1}`,
+        ...Array.from({ length: 25 }, () => "Many words on a line that fits the page."),
+        ...(i % 5 === 1 ? ["Staff wore coats when the boiler at Harrow Street failed."] : []),
+      ]),
+    );
+    const { id } = yield* q.call(pdfService.addFile, { path: file });
+    const find = (words: string, pages?: string) =>
+      q.agent.call(toolsService.read, {
+        document: id,
+        find: words,
+        ...(pages ? { pages } : {}),
+      });
+    const all = yield* find("Harrow Street boiler");
+    expect(all.found?.map(({ page }) => page)).toEqual([2, 7, 12, 17]);
+    expect(all.found?.[0]?.passage).toContain("coats when the boiler at Harrow Street failed.");
+    expect(all.searched).toBe("20 pages, each with text.");
+    expect(all).not.toHaveProperty("outline");
+    expect((yield* find("boiler", "3-12")).found?.map(({ page }) => page)).toEqual([7, 12]);
+    expect((yield* find("furnace")).found).toEqual([]);
+    expect((yield* find("boiler", "99").pipe(Effect.flip)).code).toBe("PAGES_NOT_FOUND");
+  }),
+);
 it.effect("feedback answers its threads once, then each picture after its caption", () =>
   Effect.gen(function* () {
     const q = yield* run();
