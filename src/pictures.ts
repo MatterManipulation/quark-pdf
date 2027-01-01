@@ -36,14 +36,14 @@ const lookTarget = Effect.fn(function* (input: {
     const path = input.path;
     const bytes = yield* readGiven(path);
     const pages = yield* pageCount(bytes).pipe(Effect.mapError((failed) => unread(failed, path)));
-    return { file: path, pages, name: basename(path) };
+    return { at: { file: path }, pages, name: basename(path) };
   }
   if (!input.document) return yield* new NO_DOCUMENT();
   const library = yield* PdfLibrary;
   const document = yield* find(input.document);
   const version = yield* versionOf(document, input.version);
   return {
-    file: library.path(version.file),
+    at: { file: library.path(version.file), bytes: version.bytes },
     pages: version.pages,
     name: `${document.title}, v${version.n}`,
   };
@@ -62,7 +62,7 @@ export const look = (drawing: Drawing) =>
         pages: target.pages,
       });
     const pages = wanted.slice(0, LOOK_MOST_PAGES);
-    const drawn = yield* drawing.draw(target.file, pages, input.width ?? LOOK_WIDTH);
+    const drawn = yield* drawing.draw({ ...target.at, pages, width: input.width ?? LOOK_WIDTH });
     let spent = 0;
     let cut: number | undefined;
     for (const [index, page] of pages.entries()) {

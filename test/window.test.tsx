@@ -274,7 +274,7 @@ test("a drawing that goes before it is drawn stops, and answers nothing", async 
   });
   const started: { signal: AbortSignal; finish(images: string[]): void }[] = [];
   vi.mocked(drawPages).mockImplementation(
-    (_url, _pages, _width, signal) =>
+    (_url, _length, _pages, _width, signal) =>
       new Promise((resolve) => started.push({ signal, finish: resolve })),
   );
   await draw(run, { view: "library", params: {} }, "Controller");
@@ -1130,7 +1130,7 @@ test("a held document draws its latest version's pages, follows the next one the
     ...reviewed(2, []),
     documents: [{ ...doc, versions: doc.versions.map((each) => ({ ...each, changed: [1] })) }],
   });
-  expect(vi.mocked(loadPdf).mock.calls.at(-1)?.[0]).toBe("file:///data/documents/d1/v2.pdf");
+  expect(vi.mocked(loadPdf).mock.calls.at(-1)).toEqual(["file:///data/documents/d1/v2.pdf", 1]);
   expect(host.textContent).toContain("v2");
   expect(drawing()).toBe("Thesis v1");
   expect(page()?.hasAttribute("data-selectable")).toBe(false);

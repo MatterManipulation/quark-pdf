@@ -300,7 +300,7 @@ function DocumentCard({
       ? client.fileUrl(`${root}/${latest.file}`)
       : undefined;
   // The cover drawn last shows until the latest version's is.
-  const cover = useAsset(url, (link) => thumbnail(link, THUMB_WIDTH));
+  const cover = useAsset(url, (link) => thumbnail(link, latest?.bytes ?? 0, THUMB_WIDTH));
   const image = cover.kind === "ready" ? cover.value : cover.last;
   const state = doc.handoff
     ? handoffState(doc.handoff)
