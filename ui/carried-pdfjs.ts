@@ -23,13 +23,18 @@ async function load() {
     carried("pdf.worker.min.mjs"),
   ]);
   pdfjs.GlobalWorkerOptions.workerSrc = workerSrc;
+  // Where pdf.js can't read the page's origin (an iPhone's, matter-phone:), it
+  // would start its worker from a blob:, which may never answer there. Given
+  // the worker's module, it parses on the page's thread instead.
+  if (new URL(workerSrc).origin === "null")
+    (globalThis as { pdfjsWorker?: unknown }).pdfjsWorker = await import(workerSrc);
   return { ...pdfjs, worker: new pdfjs.PDFWorker({ verbosity: 0 }) };
 }
 
 let loaded: ReturnType<typeof load> | undefined;
 
 /** pdf.js, and the one `worker` every document is parsed on, off the page's
- * thread. What couldn't be loaded is asked for again the next time. */
+ * thread where it can be. What couldn't be loaded is asked for again the next time. */
 export function pdfjs() {
   loaded ??= load().catch((error: unknown) => {
     loaded = undefined;

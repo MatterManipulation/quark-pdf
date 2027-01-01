@@ -31,3 +31,36 @@ test("pdf.js lost with the connection is asked for again, from the files the pac
   const carried = quark.files.map((file) => basename(file));
   expect(asked).toEqual([...carried, ...carried]);
 });
+
+/** Stand-ins for the files: as pdf.js does, its worker looks for the worker's
+ * module on the page before it starts a real one. */
+const files: Record<string, string> = {
+  "pdf.min.mjs": `export const GlobalWorkerOptions = {};
+    export class PDFWorker {
+      parses = globalThis.pdfjsWorker?.WorkerMessageHandler ? "on the page's thread" : "in a Worker";
+    }`,
+  "pdf.worker.min.mjs": "export const WorkerMessageHandler = {};",
+};
+
+// "null" is how pdf.js reads the origin of an iPhone's page, matter-phone://matter.
+test.each([
+  { origin: "null", parses: "on the page's thread" },
+  { origin: "app://matter", parses: "in a Worker" },
+])("with the files' origin read as $origin, PDFs are parsed $parses", async (page) => {
+  vi.resetModules();
+  const carried = await import("../ui/carried-pdfjs.js");
+  vi.stubGlobal("pdfjsWorker", undefined);
+  vi.stubGlobal("fetch", async () => new Response());
+  vi.stubGlobal(
+    "URL",
+    class extends URL {
+      override get origin() {
+        return page.origin;
+      }
+      override get href() {
+        return `data:text/javascript,${encodeURIComponent(files[basename(this.pathname)] ?? "")}`;
+      }
+    },
+  );
+  expect((await carried.pdfjs()).worker).toEqual({ parses: page.parses });
+});
