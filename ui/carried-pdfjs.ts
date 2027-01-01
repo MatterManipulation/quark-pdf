@@ -23,10 +23,10 @@ async function load() {
     carried("pdf.worker.min.mjs"),
   ]);
   pdfjs.GlobalWorkerOptions.workerSrc = workerSrc;
-  // Where pdf.js can't read the page's origin (an iPhone's, matter-phone:), it
-  // would start its worker from a blob:, which may never answer there. Given
-  // the worker's module, it parses on the page's thread instead.
-  if (new URL(workerSrc).origin === "null")
+  // In Matter's iPhone app, whose page is at matter-phone:, a worker is untried,
+  // and one that never answers would leave every PDF undrawn. Given the
+  // worker's module, pdf.js parses on the page's thread there.
+  if (new URL(workerSrc).protocol === "matter-phone:")
     (globalThis as { pdfjsWorker?: unknown }).pdfjsWorker = await import(workerSrc);
   return { ...pdfjs, worker: new pdfjs.PDFWorker({ verbosity: 0 }) };
 }

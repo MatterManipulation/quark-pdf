@@ -42,11 +42,12 @@ const files: Record<string, string> = {
   "pdf.worker.min.mjs": "export const WorkerMessageHandler = {};",
 };
 
-// "null" is how pdf.js reads the origin of an iPhone's page, matter-phone://matter.
+// An iPhone's page is at matter-phone://matter, an Android phone's at https://matter.localhost.
 test.each([
-  { origin: "null", parses: "on the page's thread" },
-  { origin: "app://matter", parses: "in a Worker" },
-])("with the files' origin read as $origin, PDFs are parsed $parses", async (page) => {
+  { protocol: "matter-phone:", parses: "on the page's thread" },
+  { protocol: "app:", parses: "in a Worker" },
+  { protocol: "https:", parses: "in a Worker" },
+])("with the files at $protocol, PDFs are parsed $parses", async (page) => {
   vi.resetModules();
   const carried = await import("../ui/carried-pdfjs.js");
   vi.stubGlobal("pdfjsWorker", undefined);
@@ -54,8 +55,8 @@ test.each([
   vi.stubGlobal(
     "URL",
     class extends URL {
-      override get origin() {
-        return page.origin;
+      override get protocol() {
+        return page.protocol;
       }
       override get href() {
         return `data:text/javascript,${encodeURIComponent(files[basename(this.pathname)] ?? "")}`;
