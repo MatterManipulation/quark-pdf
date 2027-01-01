@@ -1,41 +1,61 @@
 import { basename } from "node:path";
 import * as Effect from "effect/Effect";
 import { caller } from "./callers.js";
-import { reply, setStatus } from "./comments.js";
-import { COMMENT_NOT_FOUND, NO_CHANGES, NO_FILE } from "./errors.js";
+import { applyAnswer } from "./comments.js";
+import { NO_CHANGES, NO_FILE } from "./errors.js";
 import { handOverNext, heldAs } from "./feedback.js";
 import { readGiven } from "./given.js";
 import { handBack } from "./handoff.js";
-import { type Actor, commentOf, find, PdfLibrary, versionOf } from "./library.js";
-import type { PdfDocument } from "./model.js";
+import { type Actor, find, type LibraryDraft, now, PdfLibrary, versionOf } from "./library.js";
 import type { InputOf } from "./service.js";
 import { addVersion } from "./versions.js";
 
 type Replies = NonNullable<InputOf<"publish">["replies"]>;
 
-/** Answers each thread replied to as it is now: one the person deleted
+/** Answers each thread replied to in `draft`: one the person deleted
  * meanwhile, or another document's, is passed over, not the publish. */
-const answerThreads = Effect.fn(function* (
-  document: Readonly<PdfDocument>,
+function answerInDraft(
+  draft: LibraryDraft,
+  documentId: string,
   replies: Replies,
   by: Actor,
+  at: string,
 ) {
   const resolved: string[] = [];
   const skipped: string[] = [];
+  const byId = new Map(
+    draft.comments.filter((each) => each.document === documentId).map((each) => [each.id, each]),
+  );
   for (const each of replies) {
-    const answered = yield* Effect.gen(function* () {
-      if ((yield* commentOf(each.comment)).document !== document.id)
-        return yield* new COMMENT_NOT_FOUND({ comment: each.comment });
-      if (each.body) yield* reply(each.comment, each.body, by);
-      if (each.resolve !== false) yield* setStatus(each.comment, "resolved");
-    }).pipe(
-      Effect.as(true),
-      Effect.catchTag("COMMENT_NOT_FOUND", () => Effect.succeed(false)),
+    const kept = byId.get(each.comment);
+    if (!kept) {
+      skipped.push(each.comment);
+      continue;
+    }
+    applyAnswer(
+      kept,
+      draft,
+      {
+        ...(each.body ? { body: each.body, by } : {}),
+        ...(each.resolve !== false ? { status: "resolved" as const } : {}),
+      },
+      at,
     );
-    if (!answered) skipped.push(each.comment);
-    else if (each.resolve !== false) resolved.push(each.comment);
+    if (each.resolve !== false) resolved.push(each.comment);
   }
   return { resolved, ...(skipped.length ? { skipped } : {}) };
+}
+
+/** Saves all of a publish's thread answers in one library write. */
+const answerThreads = Effect.fn(function* (documentId: string, replies: Replies, by: Actor) {
+  if (!replies.length) return { resolved: [] as string[] };
+  const { store } = yield* PdfLibrary;
+  const at = yield* now;
+  let answered: ReturnType<typeof answerInDraft> = { resolved: [] };
+  yield* store.change((draft) => {
+    answered = answerInDraft(draft, documentId, replies, by, at);
+  });
+  return answered;
 });
 
 export const publish = Effect.fn(function* (input: InputOf<"publish">) {
@@ -44,8 +64,11 @@ export const publish = Effect.fn(function* (input: InputOf<"publish">) {
   const by = { author: "agent" as const, ...(yield* caller), note: input.note };
   const replies = input.replies ?? [];
   if (input.unchanged) {
-    const answered = yield* answerThreads(document, replies, by);
-    yield* handBack(document.id, by);
+    const at = yield* now;
+    let answered: ReturnType<typeof answerInDraft> = { resolved: [] };
+    yield* handBack(document.id, by, (draft) => {
+      answered = answerInDraft(draft, document.id, replies, by, at);
+    });
     return {
       version: (yield* versionOf(yield* find(document.id))).n,
       unchanged: true as const,
@@ -62,16 +85,16 @@ export const publish = Effect.fn(function* (input: InputOf<"publish">) {
   // ago: then the agent takes it as its own.
   const { kind, version } = yield* addVersion(document.id, bytes, file, by);
   if (kind === "had") return yield* new NO_CHANGES({ file, version: version.n });
-  const answered = yield* answerThreads(document, replies, by);
+  const answered = yield* answerThreads(document.id, replies, by);
   // What was saved, as it is now: a document removed meanwhile is its failure.
-  const now = yield* find(document.id);
-  const saved = yield* versionOf(now, version.n);
+  const current = yield* find(document.id);
+  const saved = yield* versionOf(current, version.n);
   return {
     version: saved.n,
     path: library.path(saved.file),
     pages: saved.pages,
     ...(saved.changed ? { changedPages: saved.changed } : {}),
     ...answered,
-    next: `${document.handoff ? "Saved and handed back to the person, who is told if their notifications allow it." : "Saved, and the person is told if their notifications allow it."}${unfollowed ? ` The document no longer follows ${basename(unfollowed)}, as this version came from another file; the person can turn following on again.` : ""} ${heldAs(now)} ${handOverNext(now, by.agent)}`,
+    next: `${document.handoff ? "Saved and handed back to the person, who is told if their notifications allow it." : "Saved, and the person is told if their notifications allow it."}${unfollowed ? ` The document no longer follows ${basename(unfollowed)}, as this version came from another file; the person can turn following on again.` : ""} ${heldAs(current)} ${handOverNext(current, by.agent)}`,
   };
 });

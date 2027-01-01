@@ -17,9 +17,9 @@ import type { Author, PdfDocument } from "./model.js";
 import { pdfService } from "./service.js";
 
 type Store = QuarkState<typeof pdfService.state, StateWriteFailed>;
-type Draft = Parameters<Parameters<Store["change"]>[0]>[0];
-export type DocumentDraft = Draft["documents"][number];
-export type CommentDraft = Draft["comments"][number];
+export type LibraryDraft = Parameters<Parameters<Store["change"]>[0]>[0];
+export type DocumentDraft = LibraryDraft["documents"][number];
+export type CommentDraft = LibraryDraft["comments"][number];
 
 /** Who did something: the person in the window, or an agent named by Matter. */
 export interface Actor {
@@ -108,7 +108,7 @@ export const commentOf = Effect.fn(function* (id: string) {
 
 /** Changes the library as it is saved now, answering whether `change` found
  * what it was for: when it didn't, it changed nothing. */
-export const changeIfThere = (change: (draft: Draft) => boolean) =>
+export const changeIfThere = (change: (draft: LibraryDraft) => boolean) =>
   PdfLibrary.use(({ store }) =>
     Effect.gen(function* () {
       let there = false;
@@ -119,15 +119,15 @@ export const changeIfThere = (change: (draft: Draft) => boolean) =>
     }),
   );
 
-/** Changes document `id` as it is saved now; one removed meanwhile is
- * DOCUMENT_NOT_FOUND, with nothing saved. */
+/** Changes document `id` as it is saved now, beside the library it is in; one
+ * removed meanwhile is DOCUMENT_NOT_FOUND, with nothing saved. */
 export const changeDocument = Effect.fn(function* (
   id: string,
-  change: (document: DocumentDraft) => void,
+  change: (document: DocumentDraft, draft: LibraryDraft) => void,
 ) {
   const there = yield* changeIfThere((draft) => {
     const kept = draft.documents.find((each) => each.id === id);
-    if (kept) change(kept);
+    if (kept) change(kept, draft);
     return kept !== undefined;
   });
   if (!there) return yield* new DOCUMENT_NOT_FOUND({ document: id });
@@ -137,7 +137,7 @@ export const changeDocument = Effect.fn(function* (
  * deleted meanwhile is COMMENT_NOT_FOUND, with nothing saved. */
 export const changeComment = Effect.fn(function* (
   id: string,
-  change: (comment: CommentDraft, draft: Draft) => void,
+  change: (comment: CommentDraft, draft: LibraryDraft) => void,
 ) {
   const there = yield* changeIfThere((draft) => {
     const kept = draft.comments.find((each) => each.id === id);

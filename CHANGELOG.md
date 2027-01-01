@@ -12,6 +12,7 @@
 - Agents can see PDF pages while Matter's window is covered, minimised or hidden, with the same annotations and layers as when it is shown.
 
 - Approval lines keep long or multiline document names on one line with the handback, version and answer clauses intact.
+- A publish that answers many comments is done at once: its answers are saved together.
 
 - Approval lines put the document name first. A gone agent’s toolbar label shortens its name with an ellipsis or shows a dot, keeping “is gone” whole.
 - Approval lines name what each changing tool will do before it runs.
