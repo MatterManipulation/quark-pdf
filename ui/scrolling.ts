@@ -1,6 +1,52 @@
-import { type RefObject, useCallback, useEffect, useRef } from "react";
+import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { boxesOf, type Comment, pageOf } from "../src/model.js";
 import { around } from "./marks.js";
+
+/** Keeps the place the person reads at the top of `desk` as its pages are laid
+ * out anew: zoomed, fitted to another width, or with the version before beside
+ * them. Called where they are drawn, so it sees each layout as it is made. */
+export function useKeptPlace(desk: RefObject<HTMLElement | null>) {
+  /** The page at the top, as it was laid out, and how far down it the top is:
+   * a share of the page, which grows with it, then pixels of the room after it. */
+  const place = useRef<{
+    page: HTMLElement;
+    top: number;
+    height: number;
+    share: number;
+    past: number;
+  }>(undefined);
+  useEffect(() => {
+    const scroller = desk.current;
+    if (!scroller) return;
+    const read = () => {
+      const pages = scroller.querySelectorAll<HTMLElement>('.pdf-page[data-side="current"]');
+      // The last page that starts at or above the top: they are in order down the desk.
+      let [first, last] = [0, pages.length - 1];
+      while (first < last) {
+        const middle = Math.ceil((first + last) / 2);
+        if ((pages[middle]?.offsetTop ?? 0) <= scroller.scrollTop) first = middle;
+        else last = middle - 1;
+      }
+      const page = pages[first];
+      if (!page) return;
+      const { offsetTop: top, offsetHeight: height } = page;
+      const down = scroller.scrollTop - top;
+      const within = Math.min(height, Math.max(0, down));
+      place.current = { page, top, height, share: within / height, past: down - within };
+    };
+    read();
+    scroller.addEventListener("scroll", read, { passive: true });
+    return () => scroller.removeEventListener("scroll", read);
+  }, [desk]);
+  useLayoutEffect(() => {
+    const was = place.current;
+    if (!was || !desk.current) return;
+    const { offsetTop: top, offsetHeight: height } = was.page;
+    if (!height || (top === was.top && height === was.height)) return;
+    place.current = { ...was, top, height };
+    desk.current.scrollTop = top + was.share * height + was.past;
+  });
+}
 
 /** Scrolling `desk`'s pages to a page, or to a thread on one: at once once
  * they are `drawn`, or as soon as they are (a thread on another version is
