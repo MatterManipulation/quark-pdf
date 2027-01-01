@@ -97,18 +97,40 @@ test("a range of pages", () => {
 const passage = (text: string, words: string) =>
   findIn([text], [1], words, 60_000).found[0]?.passage;
 
-test("words are found in any order, as a PDF may break or space them", () => {
-  const page = `${"Before. ".repeat(40)}Staff wore coats when the boi-\nler at Har row Street failed.${" After.".repeat(40)}`;
+test("words are found in any order, as a PDF may break them", () => {
+  const page = `${"Before. ".repeat(40)}Staff wore coats when the boi-\nler at Harrow Street failed.${" After.".repeat(40)}`;
   expect(passage(page, "“Harrow street” BOILER")).toMatch(
-    /^….* Staff wore coats when the boi- ler at Har row Street failed\. .*…$/,
+    /^….* Staff wore coats when the boi- ler at Harrow Street failed\. .*…$/,
   );
   expect(passage(page, "Harrow fire")).toBeUndefined();
   expect(passage("The committee’s well-\nknown (1,312) readers", "committee's wellknown")).toBe(
     "The committee’s well- known (1,312) readers",
   );
   expect(passage("第3章 図書館\n委員会", "図書館委員会")).toBe("第3章 図書館 委員会");
-  expect(passage("Page 17 of 20", "page 7")).toBeUndefined();
+  expect(passage("第 3 章", "第3章")).toBe("第 3 章");
+  expect(passage("ห้องสมุด ประชาชน", "ห้องสมุดประชาชน")).toBe("ห้องสมุด ประชาชน");
   expect(passage("Any text", "—")).toBeUndefined();
+});
+
+test("a word isn't found across its neighbours, nor a number in another", () => {
+  expect(passage("the resulting file", "there")).toBeUndefined();
+  expect(passage("the\nresulting file", "there")).toBeUndefined();
+  expect(passage("the printer is known", "risk")).toBeUndefined();
+  expect(passage("Contents 1 2", "12")).toBeUndefined();
+  expect(passage("Page 17 of 20", "page 7")).toBeUndefined();
+  expect(passage("pages 20–21", "2021")).toBeUndefined();
+  expect(passage("pages 20–21", "20-21")).toBe("pages 20–21");
+});
+
+test("a find shows a whole word before a part of one, unless that is far from the others", () => {
+  const far = "x ".repeat(200);
+  expect(passage(`The start. ${far}Modern art sells.`, "art")).toMatch(
+    /^…[x ]+Modern art sells\.$/,
+  );
+  expect(passage(`The start. ${far}`, "art")).toMatch(/^The start\. /);
+  expect(passage(`Harrow boilers failed. ${far}A boiler.`, "harrow boiler")).toMatch(
+    /^Harrow boilers failed\. [x ]+…$/,
+  );
 });
 
 test("a find shows where its words are nearest, and both ends when they are far apart", () => {
