@@ -15,7 +15,8 @@ export function useNear(
     const target = element.current;
     if (!target) return;
     const observer = new IntersectionObserver(
-      ([entry]) => setNear(Boolean(entry?.isIntersecting)),
+      // Come and gone between two reports, it is in one of them twice: as it is now, last.
+      (entries) => setNear(Boolean(entries.at(-1)?.isIntersecting)),
       {
         root: root.current,
         rootMargin: `${margin}px 0px`,
