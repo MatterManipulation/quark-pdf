@@ -130,8 +130,8 @@ function Workspace({
     ? doc.versions.find((version) => version.n === viewing.n - 1)
     : undefined;
   const fileUrl = (version: Readonly<Version>) => client.fileUrl(`${library.root}/${version.file}`);
-  const current = usePdf(fileUrl(viewing));
-  const previous = usePdf(before ? fileUrl(before) : undefined);
+  const current = usePdf(fileUrl(viewing), viewing.bytes);
+  const previous = usePdf(before ? fileUrl(before) : undefined, before?.bytes);
   // What was read for another link shows until this one's is, so there is no
   // blank flash between versions; but as a still picture, since it isn't the
   // version named: nothing on it is marked, selected or commented on.
@@ -189,7 +189,6 @@ function Workspace({
   const drawn = Boolean(measured && isCurrent && (!before || previous.kind !== "loading"));
   const gutter = gutterFor(deskWidth);
   const { zoom, scale, zoomTo } = useZoom(
-    desk,
     fitScale(deskWidth - gutter * (before ? 3 : 2), widest + widestBefore),
   );
 

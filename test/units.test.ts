@@ -8,8 +8,10 @@ import {
   handOffMessage,
   summaryOf,
 } from "../src/feedback.js";
+import { findIn } from "../src/finding.js";
 import type { Comment, PdfDocument } from "../src/model.js";
 import { outlineOf } from "../src/outline.js";
+import { jsonBytes } from "../src/paging.js";
 import { findQuote, mergeLines, type TextRun, textIn } from "../src/quotes.js";
 import { pagesIn } from "../src/ranges.js";
 import { repairText } from "../src/text.js";
@@ -63,6 +65,9 @@ test("a quote is found across runs and spaces, as one box per line", () => {
   // Over two lines, two boxes; case and curly quotes don't matter.
   expect(findQuote(runs, "FOX JUMPS")?.boxes).toHaveLength(2);
   expect(findQuote([run("it’s here", 0, 0, 0.5)], "it's here")).toBeDefined();
+  // An accent the page places apart is matched as it is there.
+  const apart = "re\u0301sume\u0301";
+  expect(findQuote([run(apart, 0, 0, 0.5)], apart)).toBeDefined();
   expect(findQuote(runs, "lazy dog")).toBeUndefined();
 });
 
@@ -89,6 +94,95 @@ test("a range of pages", () => {
   expect(pagesIn("9-20", 10)).toEqual([9, 10]);
   expect(pagesIn("11", 10)).toBeUndefined();
   expect(pagesIn("two", 10)).toBeUndefined();
+});
+
+/** What a find of `words` shows of a one-page text, if it has them. */
+const passage = (text: string, words: string) => findIn([text], [1], words).found[0]?.passage;
+
+test("words are found in any order, as a PDF may break them", () => {
+  const page = `${"Before. ".repeat(40)}Staff wore coats when the boi-\nler at Harrow Street failed.${" After.".repeat(40)}`;
+  expect(passage(page, "“Harrow street” BOILER")).toMatch(
+    /^….* Staff wore coats when the boi- ler at Harrow Street failed\. .*…$/,
+  );
+  expect(passage(page, "Harrow fire")).toBeUndefined();
+  expect(passage("The committee’s well-\nknown (1,312) readers", "committee's wellknown")).toBe(
+    "…The committee’s well- known (1,312) readers…",
+  );
+  expect(passage("第3章 図書館\n委員会", "図書館委員会")).toBeDefined();
+  expect(passage("第 3 章", "第3章")).toBeDefined();
+  expect(passage("ห้องสมุด ประชาชน", "ห้องสมุดประชาชน")).toBeDefined();
+  expect(passage("독서 모임은 도서\n관에서 열린다", "도서관에서")).toBeDefined();
+  expect(passage("\ufedb\ufe98\ufe8e\ufe8f", "كتاب")).toBe("…كتاب…");
+  expect(passage("un cafe\u0301", "café")).toBeDefined();
+  expect(passage("Any text", "—")).toBeUndefined();
+  expect(passage("qui eſt util-\niſée", "UTILISÉE")).toBe("…qui eſt util- iſée…");
+});
+
+test("a word isn't found across its neighbours, nor a number in another", () => {
+  expect(passage("the resulting file", "there")).toBeUndefined();
+  expect(passage("the\nresulting file", "there")).toBeUndefined();
+  expect(passage("the printer is known", "risk")).toBeUndefined();
+  expect(passage("도서 관리", "도서관")).toBeUndefined();
+  expect(passage("Contents 1 2", "12")).toBeUndefined();
+  expect(passage("Page 17 of 20", "page 7")).toBeUndefined();
+  expect(passage("pages 20–21", "2021")).toBeUndefined();
+  expect(passage("pages 20–21", "20-21")).toBeDefined();
+  expect(passage("in 2021", "20-21")).toBeUndefined();
+  expect(passage("room 12", "1-2")).toBeUndefined();
+});
+
+test("a find shows where most of its words are, whole ones before parts of others", () => {
+  const far = "x ".repeat(200);
+  expect(passage(`The start. ${far}Modern art sells.`, "art")).toMatch(/ Modern art sells\.…$/);
+  expect(passage(`The start. ${far}`, "art")).toMatch(/^…The start\. /);
+  expect(passage(`Harrow ${far}the boiler at Harrow`, "harrow boiler")).toMatch(
+    / the boiler at Harrow…$/,
+  );
+  // One longer than the passage is shown whole.
+  const long = `${"ab-".repeat(60)}ab`;
+  expect(passage(`${far}${long}`, long)).toContain(`x ${long}`);
+  // Neither edge falls inside a character of two code units.
+  for (const pad of ["", "x"])
+    expect(passage(`${"📚".repeat(90)}${pad}boiler${pad}${"📚".repeat(90)}`, "boiler")).not.toMatch(
+      /\p{Surrogate}/u,
+    );
+});
+
+test("a find names the pages it shows no passage of, and says which have no text", () => {
+  const texts = Array.from({ length: 40 }, (_, n) => (n === 2 ? " " : "図書館 委員会"));
+  const all = texts.map((_, n) => n + 1);
+  const { found, more, searched } = findIn(texts, [2, 3, ...all.slice(3, 39)], "図書館");
+  expect(found).toHaveLength(30);
+  expect(more).toContain("7 more pages have them: 33-39.");
+  expect(searched).toBe("38 pages, 1 with no text to find: matter_pdf_look shows them.");
+  // More than a range can name: where to go on from.
+  const odd = Array.from({ length: 400 }, (_, n) => (n % 2 ? "x" : "図書館"));
+  const many = findIn(odd, [...odd.keys()].slice(1), "図書館");
+  expect(many.more).toBe(
+    '170 more pages have them: go on with `pages` "61-399", or give more words.',
+  );
+  expect(findIn(["Any text"], [1], "“—”")).toEqual({
+    found: [],
+    searched: "Nothing: `find` has only marks, and no word to find.",
+  });
+});
+
+test("no find is slow on a page made to be: it grows with the page alone", () => {
+  const hostile: [page: string, find: string][] = [
+    ["관\n\n".repeat(3000), "관".repeat(148)],
+    ["A-C-D-".repeat(1500), `${"A-C-D-".repeat(12)}x`],
+    ["-".repeat(10_000), `“${"-".repeat(60)}x`],
+    ["- ".repeat(5000), "a-'".repeat(66)],
+    ["図 ".repeat(5000), `${"図".repeat(199)}x`],
+    [
+      `${"a ".repeat(5000)}${"bcdefghijklmnopqrstuvwxyz".split("").join(" ")}`,
+      "a b c d e f g h i j k l",
+    ],
+  ];
+  const started = performance.now();
+  for (const [page, find] of hostile) passage(page, find);
+  // Together they take some 30 ms; a pattern took minutes on the first.
+  expect(performance.now() - started).toBeLessThan(2000);
 });
 
 test("text a PDF's map got wrong reads right", () => {
@@ -145,18 +239,38 @@ test("a hand-off's first line is the person's to read; the rest tells the agent 
   expect(told.length).toBeLessThanOrEqual(1000);
 });
 
-test("an outline gives each page's first line and how long it is", () => {
-  const outline = outlineOf([
-    "  Quarterly report\nRevenue grew.",
-    "",
-    `Outlook ${"x".repeat(200)}`,
-  ]);
-  expect(outline).toEqual([
-    { page: 1, starts: "Quarterly report", chars: 32 },
-    { page: 2, starts: "", chars: 0 },
-    { page: 3, starts: expect.stringMatching(/^Outlook x+…$/), chars: 208 },
-  ]);
-  expect(outline[2]?.starts.length).toBeLessThanOrEqual(81);
+/** An outline with room for every line. */
+const wholeOutline = (texts: readonly string[]) => outlineOf(texts, 60_000).outline.split("\n");
+
+test("an outline gives each page's first line, or says it has no text", () => {
+  expect(
+    wholeOutline(["  Quarterly report\nRevenue grew.", "", `Outlook ${"x".repeat(200)}`]),
+  ).toEqual(["1: Quarterly report", "2: (no text)", `3: Outlook ${"x".repeat(72)}…`]);
+});
+
+test("an outline fits its bytes at any length and in any script, and says which pages it lists", () => {
+  const room = 60_000;
+  // Each heading its own, past where an outline cuts it.
+  const headings = {
+    Latin: (n: number) => `${"On the keeping of records ".repeat(4)}${n}`,
+    CJK: (n: number) => `第${n}章 ${"図書館の利用と記録について".repeat(8)}`,
+    quoted: (n: number) => `"${n}\\" ${'"\\'.repeat(60)}`,
+    // Each two code units, so some cut falls inside one.
+    emoji: (n: number) => `${n % 2 ? "x" : ""}${"📚".repeat(60)}`,
+  };
+  for (const [script, heading] of Object.entries(headings))
+    for (const pages of [500, 2000, 5000, 20_000]) {
+      const texts = Array.from({ length: pages }, (_, i) => `${heading(i)}\nBody ${"ab"[i % 2]}`);
+      const { outline, every } = outlineOf(texts, room);
+      const said = `${script}, ${pages} pages`;
+      expect(jsonBytes(outline), said).toBeLessThanOrEqual(room);
+      expect(outline, said).not.toMatch(/\p{Surrogate}/u);
+      const listed = outline.split("\n").map((line) => Number(line.split(":")[0]));
+      expect(listed, said).toEqual(
+        Array.from({ length: Math.ceil(pages / every) }, (_, i) => i * every + 1),
+      );
+      if (pages === 500) expect(every, said).toBe(1);
+    }
 });
 
 test("a document's summary keeps a long note short: the agent wrote it", () => {
@@ -185,12 +299,15 @@ test("a document's summary keeps a long note short: the agent wrote it", () => {
 
 test("an outline skips the running header or footer a page's text starts with", () => {
   const footer = (n: number) => `${n} / 3The Report · Q3`;
-  const outline = outlineOf(["Intro\nWhy", `${footer(2)}\nMethods\nHow`, `${footer(3)}\nResults`]);
-  expect(outline.map((page) => page.starts)).toEqual(["Intro", "Methods", "Results"]);
-  // A page with nothing but lines found on most pages starts with its first.
   expect(
-    outlineOf(["Part 1\nSame", "Part 2\nSame", "Part 3\nSame"]).map((page) => page.starts),
-  ).toEqual(["Part 1", "Part 2", "Part 3"]);
+    wholeOutline(["Intro\nWhy", `${footer(2)}\nMethods\nHow`, `${footer(3)}\nResults`]),
+  ).toEqual(["1: Intro", "2: Methods", "3: Results"]);
+  // A page with nothing but lines found on most pages starts with its first.
+  expect(wholeOutline(["Part 1\nSame", "Part 2\nSame", "Part 3\nSame"])).toEqual([
+    "1: Part 1",
+    "2: Part 2",
+    "3: Part 3",
+  ]);
 });
 
 test("a document's window goes back to the library from Matter's header", () => {

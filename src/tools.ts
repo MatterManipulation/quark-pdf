@@ -4,10 +4,11 @@ import { QUARK_LIMITS } from "@matter/sdk";
 import { callLine, type Describers, implement } from "@matter/sdk/backend";
 import * as Effect from "effect/Effect";
 import { agentLabel, caller } from "./callers.js";
-import { comment as addComment, reply as addReply, anchorFor, setStatus } from "./comments.js";
+import { comment as addComment, anchorFor, answer as answerComment } from "./comments.js";
 import type { Drawing } from "./drawing.js";
 import { COMMENT_NOT_FOUND, DOCUMENT_NOT_FOUND, NOTHING_TO_DO, PAGES_NOT_FOUND } from "./errors.js";
 import { documentsListed, feedbackOf, handOverNext, heldAs, onOf, summaryOf } from "./feedback.js";
+import { findIn } from "./finding.js";
 import { pickUp } from "./handoff.js";
 import { commentOf, find, PdfLibrary, versionOf } from "./library.js";
 import { pageOf } from "./model.js";
@@ -69,12 +70,17 @@ const readText = Effect.fn(function* (input: InputOf<"read">) {
     pageCount: version.pages,
     ...(version.changed ? { changedFromPrevious: version.changed } : {}),
   };
-  if (!input.pages && chars > OUTLINE_ABOVE)
+  if (!input.pages && !input.find && chars > OUTLINE_ABOVE) {
+    const { outline, every } = outlineOf(
+      pageTexts.map((page) => page.text),
+      TEXT_BUDGET - jsonBytes(about),
+    );
     return {
       ...about,
-      outline: outlineOf(pageTexts.map((page) => page.text)),
-      next: `${chars} characters in all: give pages, such as "2-4", for their text.`,
+      outline,
+      next: `${chars} characters in all${every > 1 ? `, and only one page in ${every} is listed, as all are too many for one answer` : ""}: give pages, such as "2-4", for their text.`,
     };
+  }
   const wanted = input.pages
     ? pagesIn(input.pages, pageTexts.length)
     : pageTexts.map((_, index) => index + 1);
@@ -84,11 +90,15 @@ const readText = Effect.fn(function* (input: InputOf<"read">) {
       range: input.pages ?? "",
       pages: pageTexts.length,
     });
+  if (input.find) {
+    const pages = pageTexts.map((page) => page.text);
+    return { ...about, ...findIn(pages, wanted, input.find) };
+  }
   // As many whole pages as an answer holds, from the first asked for, which
   // is cut to fit when it alone is too large; then where to go on from.
   const { page: pages, rest } = pageFrom(wanted, 0, {
     most: wanted.length,
-    room: TEXT_BUDGET,
+    room: TEXT_BUDGET - jsonBytes(about),
     answer: (page) => ({ page, text: pageTexts[page - 1]?.text ?? "" }),
     cut: (page, room) => {
       const whole = pageTexts[page - 1]?.text ?? "";
@@ -157,10 +167,11 @@ const commentFor = Effect.fn(function* (input: InputOf<"comment">) {
 const replyFor = Effect.fn(function* ({ comment: id, body, resolve }: InputOf<"reply">) {
   yield* commentOf(id);
   if (!body && resolve === undefined) return yield* new NOTHING_TO_DO();
-  const made = body
-    ? yield* addReply(id, body, { author: "agent", name: yield* agentLabel() })
-    : undefined;
-  if (resolve !== undefined) yield* setStatus(id, resolve ? "resolved" : "open");
+  const by = body ? { author: "agent" as const, name: yield* agentLabel() } : undefined;
+  const made = yield* answerComment(id, {
+    ...(body && by ? { body, by } : {}),
+    ...(resolve !== undefined ? { status: resolve ? "resolved" : "open" } : {}),
+  });
   const thread = yield* commentOf(id);
   return {
     comment: id,

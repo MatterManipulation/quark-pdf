@@ -8,7 +8,7 @@ import { testClient, testPeers, testWindowPort } from "@matter/testing";
 import type { WindowLocation } from "@matter/ui";
 import { act, Suspense, useRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import type { Library } from "../src/model.js";
 import { type PageDrawing, pagesService, pdfService } from "../src/service.js";
 import ui from "../ui/index.js";
@@ -54,6 +54,7 @@ let host: HTMLElement;
 let root: Root;
 beforeEach(() => {
   picks.length = 0;
+  laidOut();
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -275,7 +276,7 @@ test("a drawing that goes before it is drawn stops, and answers nothing", async 
   });
   const started: { signal: AbortSignal; finish(images: string[]): void }[] = [];
   vi.mocked(drawPages).mockImplementation(
-    (_url, _pages, _width, signal) =>
+    (_url, _length, _pages, _width, signal) =>
       new Promise((resolve) => started.push({ signal, finish: resolve })),
   );
   await draw(run, { view: "library", params: {} }, "Controller");
@@ -369,9 +370,10 @@ test("resolving one thread while another's resolve is under way resolves both", 
 
 /** A PDF of one page, whose drawing is done once `drawn` is. In jsdom,
  * canvas fallback text stands in for the page's drawn contents. */
-const pdfDrawn = (drawn: Promise<void>, contents = "") =>
+const pdfDrawn = (drawn: Promise<void>, contents = "", cleanup = () => true) =>
   ({
     getPage: async () => ({
+      cleanup,
       getViewport: () => ({ width: 612, height: 792 }),
       render: ({ canvas }: { canvas: HTMLCanvasElement }) => ({
         promise: drawn.then(() => {
@@ -415,6 +417,38 @@ test("a version's pages take its threads, and count as seen, only once they are 
   expect(seen()).toEqual([
     { service: "workspace", member: "seen", input: { document: "d1", version: 2 } },
   ]);
+});
+
+test("what a page was drawn from is let go once it is far from view, and once its window is closed", async () => {
+  laidOut();
+  let scroll: (near: boolean) => void = () => undefined;
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      constructor(hear: (entries: unknown[]) => void) {
+        scroll = (near) => hear([{ isIntersecting: near }]);
+      }
+      observe() {}
+      disconnect() {}
+    },
+  );
+  const cleanup = vi.fn(() => true);
+  const pdf = pdfDrawn(Promise.resolve(), "Thesis", cleanup);
+  vi.mocked(pageSizes).mockResolvedValue([{ width: 612, height: 792 }]);
+  vi.mocked(loadPdf).mockResolvedValue(pdf);
+  const drawing = () => document.querySelector('[data-page="1"] canvas')?.textContent;
+  const run = runOf({ "workspace.state": reviewed(1, []) });
+  await draw(run, { view: "review", params: { id: "d1" } }, "View");
+  await act(async () => scroll(true));
+  expect(drawing()).toBe("Thesis");
+  expect(cleanup).not.toHaveBeenCalled();
+  await act(async () => scroll(false));
+  expect(drawing()).toBeUndefined();
+  expect(cleanup).toHaveBeenCalledTimes(1);
+  await act(async () => scroll(true));
+  expect(drawing()).toBe("Thesis");
+  await act(async () => root.render(null));
+  expect(cleanup).toHaveBeenCalledTimes(2);
 });
 
 test("a page that couldn't be drawn doesn't keep showing the version before", async () => {
@@ -771,6 +805,41 @@ test("a thread's Reply box shows once the person picks the thread, and leaves th
   expect(document.activeElement).not.toBe(replyBox());
 });
 
+test("a thread near the page read slides into view; one far away is gone to at once", async () => {
+  laidOut();
+  Element.prototype.scrollIntoView ??= () => undefined;
+  Element.prototype.scrollTo ??= () => undefined;
+  // A screen as tall as a page, and pages one under another.
+  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(800);
+  vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    return (Number(this.dataset.page ?? 1) - 1) * 800;
+  });
+  const scrolled = vi.spyOn(Element.prototype, "scrollTo").mockReturnValue();
+  onTestFinished(() => void vi.restoreAllMocks());
+  vi.mocked(pageSizes).mockResolvedValue(
+    Array.from({ length: 60 }, () => ({ width: 612, height: 792 })),
+  );
+  vi.mocked(loadPdf).mockResolvedValue(pdfDrawn(Promise.resolve()));
+  const on = (page: number) => ({
+    ...thread(`p${page}`, 1, `On ${page}`),
+    anchor: { kind: "page" as const, page },
+  });
+  const run = runOf({ "workspace.state": reviewed(1, [on(2), on(50)]) });
+  await draw(run, { view: "review", params: { id: "d1" } }, "View");
+  const pick = (page: number) =>
+    act(async () =>
+      [...document.querySelectorAll<HTMLElement>(".pdf-thread-where")]
+        .find((each) => each.textContent?.includes(`Page ${page}`))
+        ?.click(),
+    );
+  await pick(2);
+  expect(scrolled.mock.lastCall).toEqual([{ top: 800 - 800 / 3, behavior: "smooth" }]);
+  await pick(50);
+  expect(scrolled.mock.lastCall).toEqual([{ top: 49 * 800 - 800 / 3, behavior: "instant" }]);
+});
+
 test("a quote's pin is in the page's margin beside its line, and two on one line sit apart", async () => {
   const quoted = (id: string, x: number) => ({
     comment: {
@@ -1063,7 +1132,7 @@ test("a held document draws its latest version's pages, follows the next one the
     ...reviewed(2, []),
     documents: [{ ...doc, versions: doc.versions.map((each) => ({ ...each, changed: [1] })) }],
   });
-  expect(vi.mocked(loadPdf).mock.calls.at(-1)?.[0]).toBe("file:///data/documents/d1/v2.pdf");
+  expect(vi.mocked(loadPdf).mock.calls.at(-1)).toEqual(["file:///data/documents/d1/v2.pdf", 1]);
   expect(host.textContent).toContain("v2");
   expect(drawing()).toBe("Thesis v1");
   expect(page()?.hasAttribute("data-selectable")).toBe(false);
@@ -1302,6 +1371,8 @@ test("with two computers each shelf is named, in the page's order; a card opens 
 });
 
 test("another computer's card is the plain sheet: a cover is read only from the window's own computer", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  laidOut({ near: true });
   vi.mocked(thumbnail).mockResolvedValue("data:image/png;base64,AAAA");
   const fileUrl = vi.fn((path: string) => `file://${path}`);
   // The same document ID on both, under different roots.
@@ -1313,6 +1384,7 @@ test("another computer's card is the plain sheet: a cover is read only from the 
         .element,
     ),
   );
+  await act(async () => vi.advanceTimersByTimeAsync(1000));
   expect(new Set(fileUrl.mock.calls.map(([path]) => path))).toEqual(
     new Set(["/data/documents/d1/v1.pdf"]),
   );
@@ -1320,6 +1392,102 @@ test("another computer's card is the plain sheet: a cover is read only from the 
     (shelf) => shelf.querySelector(".pdf-paper")?.tagName,
   );
   expect(covers).toEqual(["IMG", "SPAN"]);
+  vi.useRealTimers();
+  vi.mocked(thumbnail).mockReset();
+  vi.mocked(thumbnail).mockImplementation(() => new Promise(() => undefined));
+});
+
+test("a cover is read once its card has been near what the shelf shows, in the shelf's order, and kept; one scrolled past isn't read", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const cards = new Map<string, (isIntersecting: boolean) => void>();
+  const roots = new Set<unknown>();
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      constructor(
+        private readonly hear: (entries: unknown[]) => void,
+        { root }: { root: unknown },
+      ) {
+        roots.add(root);
+      }
+      observe(card: Element) {
+        cards.set(card.querySelector(".pdf-card-title")?.textContent ?? "", (isIntersecting) =>
+          this.hear([{ isIntersecting }]),
+        );
+      }
+      disconnect() {}
+    },
+  );
+  vi.mocked(thumbnail).mockReset();
+  vi.mocked(thumbnail).mockImplementation(async (url) => url);
+  const [first] = reviewed(1, []).documents;
+  if (!first) throw new Error("no document");
+  const shelf: Library = {
+    ...reviewed(1, []),
+    documents: ["a", "b", "c", "d"].map((id, index) => ({
+      ...first,
+      id,
+      title: id,
+      // The newest first: a, b, c, d.
+      versions: [
+        { ...versionOf(1), at: `2026-11-0${8 - index}T09:00:00Z`, file: `documents/${id}/v1.pdf` },
+      ],
+    })),
+  };
+  await act(async () => root.render(libraryOver([computerOf("studio", shelf)])));
+  const scroll = (near: boolean, ...titles: string[]) =>
+    act(async () => {
+      for (const title of titles) cards.get(title)?.(near);
+    });
+  const wait = (ms: number) => act(async () => vi.advanceTimersByTimeAsync(ms));
+  const read = () => vi.mocked(thumbnail).mock.calls.map(([url]) => url.at(-8));
+  await wait(1000);
+  expect([...roots]).toEqual([document.querySelector(".pdf-computers")]);
+  expect(read()).toEqual([]);
+  /** The covers arrived show, `widths` wide each, on paper 842 high. */
+  const show = (...widths: number[]) =>
+    act(async () => {
+      for (const [index, cover] of document.querySelectorAll(".pdf-card img").entries()) {
+        if ("naturalWidth" in cover && cover.naturalWidth) continue;
+        Object.defineProperties(cover, {
+          naturalWidth: { value: widths[index] },
+          naturalHeight: { value: 842 },
+        });
+        cover.dispatchEvent(new Event("load"));
+      }
+    });
+  // At the top as it opens, they are read at once.
+  await scroll(true, "a", "b");
+  await wait(1);
+  expect(read()).toEqual(["a", "b"]);
+  await show(595, 960);
+  (document.querySelector(".pdf-computers") as HTMLElement).scrollTop = 900;
+  // c goes by on the way to d, which the connection is lost for.
+  vi.mocked(thumbnail).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+  await scroll(true, "c");
+  await wait(50);
+  await scroll(false, "a", "b", "c");
+  await scroll(true, "d");
+  await wait(1000);
+  expect(read()).toEqual(["a", "b", "d"]);
+  // Back at the top, what was drawn is there, and nothing is read again.
+  await scroll(false, "d");
+  await scroll(true, "a", "b");
+  await wait(1000);
+  expect(read()).toEqual(["a", "b", "d"]);
+  expect(document.querySelectorAll(".pdf-card img")).toHaveLength(2);
+  // Near d once more, its cover is asked for again.
+  await scroll(true, "d");
+  await wait(1000);
+  expect(read()).toEqual(["a", "b", "d", "d"]);
+  await show(595, 960, 612);
+  // The one not drawn has the shape of the first that was.
+  expect(
+    [...document.querySelectorAll<HTMLElement>(".pdf-card")].map((card) =>
+      Math.round(Number(card.style.getPropertyValue("--pdf-shape")) * 842),
+    ),
+  ).toEqual([595, 960, 595, 612]);
+  vi.useRealTimers();
   vi.mocked(thumbnail).mockReset();
   vi.mocked(thumbnail).mockImplementation(() => new Promise(() => undefined));
 });
