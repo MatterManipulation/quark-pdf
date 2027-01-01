@@ -9,7 +9,6 @@
 - Keys chosen for Open a PDF… work while typing a comment.
 
 - Agents can see PDF pages while Matter's window is covered, minimised or hidden, with the same annotations and layers as when it is shown.
-- Agents find words in a PDF of any length in one call: every page that has them, with the passage.
 
 - Approval lines keep long or multiline document names on one line with the handback, version and answer clauses intact.
 
@@ -17,6 +16,7 @@
 - Approval lines name what each changing tool will do before it runs.
 - Saved data PDF can't read is refused and left as it is, and the words name its file; data a newer version of PDF saved says to update PDF.
 - A document can be held beside a Code thread, or wherever a quark holds items: its latest version's pages at the width it has, following each new one, with a press to open it in PDF. An agent shows the one it made there by its id; the picker finds documents by title or file name.
+- Agents find words in a PDF of any length in one call: every page that has them, with the passage.
 - A held document keeps its **New version** mark until a page of its latest version is drawn, including when the holder switches documents.
 
 - **Hand to** tells the agent that made the document, in its own conversation (a Code thread's, a project's, Matter's), and names it; a PDF you added goes to Matter's agent. An agent that is gone is said, and Matter's agent is offered instead. An agent outside Matter is named as one, reads your comments only if it asks again, and has Matter's agent offered beside it.
