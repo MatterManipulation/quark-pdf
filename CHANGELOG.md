@@ -7,8 +7,6 @@
 - Under a finger, a card's Remove and a thread's Resolve are in sight, and every control is a 40 px target. A gone agent's line says "Gone" where its words don't fit.
 
 - Keys chosen for Open a PDF… work while typing a comment.
-- An agent that reads a long PDF without naming pages gets an outline of a line a page, where each page's length is no longer given. A very long one's fits its answer instead of failing; where lines are too many, it lists one page in every few and says so.
-- An agent can read the pages of a very long PDF whose new version changed nearly all of them.
 
 - Agents can see PDF pages while Matter's window is covered, minimised or hidden, with the same annotations and layers as when it is shown.
 
@@ -27,3 +25,5 @@
 - Agent comments, replies and versions name the agent that wrote them. A handoff is one line in the conversation.
 - The document toolbar stays on one row in narrow windows, with marking tools as icons and the hand-off button named.
 - Enter sends a comment or reply; Shift+Enter starts a new line.
+- An agent that reads a long PDF without naming pages gets an outline of a line a page, where each page's length is no longer given. A very long one's fits its answer instead of failing; where lines are too many, it lists one page in every few and says so.
+- An agent can read the pages of a very long PDF whose new version changed nearly all of them.
