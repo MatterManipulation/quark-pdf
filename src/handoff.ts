@@ -6,17 +6,9 @@ import * as Effect from "effect/Effect";
 import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
 import { views } from "../ui/views.js";
-import { AGENT_CHANGED, AGENT_GONE, DOCUMENT_NOT_FOUND } from "./errors.js";
+import { AGENT_CHANGED, AGENT_GONE } from "./errors.js";
 import { handOffMessage } from "./feedback.js";
-import {
-  announce,
-  changeDocument,
-  changeIfThere,
-  find,
-  type LibraryDraft,
-  now,
-  PdfLibrary,
-} from "./library.js";
+import { announce, changeDocument, find, type LibraryDraft, now, PdfLibrary } from "./library.js";
 import { type Agent, agentName, type PdfDocument } from "./model.js";
 
 /** Whom the person chose (`to`): the document's agent, or Matter's own,
@@ -181,21 +173,17 @@ export const takeBack = Effect.fn(function* (id: string) {
 });
 
 /** An agent answers that nothing needed changing: the hand-off ends with no
- * version, alongside any draft edits (`also`) in the same save. */
+ * version, in one save with its answers to threads (`answer`). */
 export const handBack = Effect.fn(function* (
   id: string,
   by: { readonly name?: string; readonly note: string },
-  also?: (draft: LibraryDraft) => void,
+  answer: (draft: LibraryDraft) => void,
 ) {
   const document = yield* find(id);
-  const found = yield* changeIfThere((draft) => {
-    const kept = draft.documents.find((each) => each.id === id);
-    if (!kept) return false;
-    also?.(draft);
+  yield* changeDocument(id, (kept, draft) => {
+    answer(draft);
     delete kept.handoff;
-    return true;
   });
-  if (!found) return yield* new DOCUMENT_NOT_FOUND({ document: id });
   yield* announce({
     about: document.title,
     title: (title) => `${by.name ?? "An agent"} replied about ${title}`,

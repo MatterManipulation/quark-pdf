@@ -224,7 +224,7 @@ export const answer = Effect.fn(function* (id: string, change: Answer) {
 });
 
 export const reply = Effect.fn(function* (id: string, body: string, by: Actor) {
-  return (yield* answer(id, { body, by })) ?? "";
+  return yield* answer(id, { body, by });
 });
 
 /** Resolves a thread, in the document's latest version, or opens it again. */

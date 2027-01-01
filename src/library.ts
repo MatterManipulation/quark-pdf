@@ -119,15 +119,15 @@ export const changeIfThere = (change: (draft: LibraryDraft) => boolean) =>
     }),
   );
 
-/** Changes document `id` as it is saved now; one removed meanwhile is
- * DOCUMENT_NOT_FOUND, with nothing saved. */
+/** Changes document `id` as it is saved now, beside the library it is in; one
+ * removed meanwhile is DOCUMENT_NOT_FOUND, with nothing saved. */
 export const changeDocument = Effect.fn(function* (
   id: string,
-  change: (document: DocumentDraft) => void,
+  change: (document: DocumentDraft, draft: LibraryDraft) => void,
 ) {
   const there = yield* changeIfThere((draft) => {
     const kept = draft.documents.find((each) => each.id === id);
-    if (kept) change(kept);
+    if (kept) change(kept, draft);
     return kept !== undefined;
   });
   if (!there) return yield* new DOCUMENT_NOT_FOUND({ document: id });
