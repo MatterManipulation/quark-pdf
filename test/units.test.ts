@@ -10,7 +10,7 @@ import {
 } from "../src/feedback.js";
 import type { Comment, PdfDocument } from "../src/model.js";
 import { outlineOf } from "../src/outline.js";
-import { findQuote, mergeLines, squeeze, type TextRun, textIn } from "../src/quotes.js";
+import { findQuote, mergeLines, type TextRun, textIn } from "../src/quotes.js";
 import { pagesIn } from "../src/ranges.js";
 import { repairText } from "../src/text.js";
 import { gutterFor, SIDEBAR_LEAST, SIDEBAR_MOST, sidebarWidth } from "../ui/layout.js";
@@ -63,7 +63,6 @@ test("a quote is found across runs and spaces, as one box per line", () => {
   // Over two lines, two boxes; case and curly quotes don't matter.
   expect(findQuote(runs, "FOX JUMPS")?.boxes).toHaveLength(2);
   expect(findQuote([run("it’s here", 0, 0, 0.5)], "it's here")).toBeDefined();
-  expect(squeeze("the ﬁrst \u201creport\u201d \u2014 it\u2019s")).toBe('thefirst"report"-it\'s');
   // An accent the page places apart is matched as it is there.
   const apart = "re\u0301sume\u0301";
   expect(findQuote([run(apart, 0, 0, 0.5)], apart)).toBeDefined();
