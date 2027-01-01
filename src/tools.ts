@@ -11,7 +11,7 @@ import { documentsListed, feedbackOf, handOverNext, heldAs, onOf, summaryOf } fr
 import { findIn } from "./finding.js";
 import { pickUp } from "./handoff.js";
 import { commentOf, find, PdfLibrary, versionOf } from "./library.js";
-import { pageOf, type Version } from "./model.js";
+import { pageOf } from "./model.js";
 import { outlineOf } from "./outline.js";
 import { cutText, jsonBytes, pageFrom } from "./paging.js";
 import { look, markedPictures, moreFrom } from "./pictures.js";
@@ -56,34 +56,21 @@ const openFor = Effect.fn(function* ({ path, title, follow, note }: InputOf<"ope
   };
 });
 
-/** A version has none of the pages a range names. */
-const noPages = (version: Readonly<Version>, range: string | undefined, pages: number) =>
-  new PAGES_NOT_FOUND({ of: `v${version.n}`, range: range ?? "", pages });
-
 const readText = Effect.fn(function* (input: InputOf<"read">) {
   const library = yield* PdfLibrary;
   const document = yield* find(input.document);
   const version = yield* versionOf(document, input.version);
   const pageTexts = yield* texts(document.id, version.n);
   const chars = pageTexts.reduce((sum, page) => sum + page.text.length, 0);
-  const named = {
+  const about = {
     document: document.id,
     title: document.title,
     version: version.n,
     path: library.path(version.file),
     pageCount: version.pages,
-  };
-  if (input.find) {
-    const among = pagesIn(input.pages ?? `1-${pageTexts.length}`, pageTexts.length);
-    if (!among) return yield* noPages(version, input.pages, pageTexts.length);
-    const pages = pageTexts.map((page) => page.text);
-    return { ...named, ...findIn(pages, among, input.find, TEXT_BUDGET) };
-  }
-  const about = {
-    ...named,
     ...(version.changed ? { changedFromPrevious: version.changed } : {}),
   };
-  if (!input.pages && chars > OUTLINE_ABOVE)
+  if (!input.pages && !input.find && chars > OUTLINE_ABOVE)
     return {
       ...about,
       outline: outlineOf(pageTexts.map((page) => page.text)),
@@ -92,7 +79,16 @@ const readText = Effect.fn(function* (input: InputOf<"read">) {
   const wanted = input.pages
     ? pagesIn(input.pages, pageTexts.length)
     : pageTexts.map((_, index) => index + 1);
-  if (!wanted) return yield* noPages(version, input.pages, pageTexts.length);
+  if (!wanted)
+    return yield* new PAGES_NOT_FOUND({
+      of: `v${version.n}`,
+      range: input.pages ?? "",
+      pages: pageTexts.length,
+    });
+  if (input.find) {
+    const pages = pageTexts.map((page) => page.text);
+    return { ...about, ...findIn(pages, wanted, input.find) };
+  }
   // As many whole pages as an answer holds, from the first asked for, which
   // is cut to fit when it alone is too large; then where to go on from.
   const { page: pages, rest } = pageFrom(wanted, 0, {

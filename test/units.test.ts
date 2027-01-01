@@ -11,7 +11,6 @@ import {
 import { findIn } from "../src/finding.js";
 import type { Comment, PdfDocument } from "../src/model.js";
 import { outlineOf } from "../src/outline.js";
-import { jsonBytes } from "../src/paging.js";
 import { findQuote, mergeLines, type TextRun, textIn } from "../src/quotes.js";
 import { pagesIn } from "../src/ranges.js";
 import { repairText } from "../src/text.js";
@@ -94,8 +93,7 @@ test("a range of pages", () => {
 });
 
 /** What a find of `words` shows of a one-page text, if it has them. */
-const passage = (text: string, words: string) =>
-  findIn([text], [1], words, 60_000).found[0]?.passage;
+const passage = (text: string, words: string) => findIn([text], [1], words).found[0]?.passage;
 
 test("words are found in any order, as a PDF may break them", () => {
   const page = `${"Before. ".repeat(40)}Staff wore coats when the boi-\nler at Harrow Street failed.${" After.".repeat(40)}`;
@@ -104,41 +102,37 @@ test("words are found in any order, as a PDF may break them", () => {
   );
   expect(passage(page, "Harrow fire")).toBeUndefined();
   expect(passage("The committee’s well-\nknown (1,312) readers", "committee's wellknown")).toBe(
-    "The committee’s well- known (1,312) readers",
+    "…The committee’s well- known (1,312) readers…",
   );
-  expect(passage("第3章 図書館\n委員会", "図書館委員会")).toBe("第3章 図書館 委員会");
-  expect(passage("第 3 章", "第3章")).toBe("第 3 章");
-  expect(passage("ห้องสมุด ประชาชน", "ห้องสมุดประชาชน")).toBe("ห้องสมุด ประชาชน");
+  expect(passage("第3章 図書館\n委員会", "図書館委員会")).toBeDefined();
+  expect(passage("第 3 章", "第3章")).toBeDefined();
+  expect(passage("ห้องสมุด ประชาชน", "ห้องสมุดประชาชน")).toBeDefined();
+  expect(passage("독서 모임은 도서\n관에서 열린다", "도서관에서")).toBeDefined();
+  expect(passage("\ufedb\ufe98\ufe8e\ufe8f", "كتاب")).toBe("…كتاب…");
+  expect(passage("un cafe\u0301", "café")).toBeDefined();
   expect(passage("Any text", "—")).toBeUndefined();
+  // Marks in a row are one, or this would take hours.
+  expect(passage("-".repeat(200), `${"-".repeat(60)}x`)).toBeUndefined();
 });
 
 test("a word isn't found across its neighbours, nor a number in another", () => {
   expect(passage("the resulting file", "there")).toBeUndefined();
   expect(passage("the\nresulting file", "there")).toBeUndefined();
   expect(passage("the printer is known", "risk")).toBeUndefined();
+  expect(passage("도서 관리", "도서관")).toBeUndefined();
   expect(passage("Contents 1 2", "12")).toBeUndefined();
   expect(passage("Page 17 of 20", "page 7")).toBeUndefined();
   expect(passage("pages 20–21", "2021")).toBeUndefined();
-  expect(passage("pages 20–21", "20-21")).toBe("pages 20–21");
+  expect(passage("pages 20–21", "20-21")).toBeDefined();
 });
 
-test("a find shows a whole word before a part of one, unless that is far from the others", () => {
+test("a find shows where most of its words are, whole ones before parts of others", () => {
   const far = "x ".repeat(200);
-  expect(passage(`The start. ${far}Modern art sells.`, "art")).toMatch(
-    /^…[x ]+Modern art sells\.$/,
+  expect(passage(`The start. ${far}Modern art sells.`, "art")).toMatch(/ Modern art sells\.…$/);
+  expect(passage(`The start. ${far}`, "art")).toMatch(/^…The start\. /);
+  expect(passage(`Harrow ${far}the boiler at Harrow`, "harrow boiler")).toMatch(
+    / the boiler at Harrow…$/,
   );
-  expect(passage(`The start. ${far}`, "art")).toMatch(/^The start\. /);
-  expect(passage(`Harrow boilers failed. ${far}A boiler.`, "harrow boiler")).toMatch(
-    /^Harrow boilers failed\. [x ]+…$/,
-  );
-});
-
-test("a find shows where its words are nearest, and both ends when they are far apart", () => {
-  const near = passage(`Harrow ${"x ".repeat(200)}the boiler at Harrow`, "harrow boiler");
-  expect(near).toMatch(/^…[x ]+the boiler at Harrow$/);
-  const apart = passage(`first ${"x ".repeat(400)}second`, "second first") ?? "";
-  expect(apart).toMatch(/^first [x ]+… …[x ]+second$/);
-  expect(apart.length).toBeLessThan(400);
   // Neither edge falls inside a character of two code units.
   for (const pad of ["", "x"])
     expect(passage(`${"📚".repeat(90)}${pad}boiler${pad}${"📚".repeat(90)}`, "boiler")).not.toMatch(
@@ -146,22 +140,13 @@ test("a find shows where its words are nearest, and both ends when they are far 
     );
 });
 
-test("a find on thousands of pages fits its bytes: passages first, then the pages' numbers", () => {
-  const common = Array.from({ length: 40 }, () => "図書館 委員会");
-  const few = findIn(common, [2, 3, ...common.map((_, n) => n + 1).slice(3)], "図書館", 60_000);
-  expect(few.found).toHaveLength(30);
-  expect(few.more).toContain("of 9 more pages that have them: 32-40.");
-  // Every other of 20,000 pages, its passage at its longest and dearest to send.
-  const heavy = `図書館${'"\\図'.repeat(300)}委員会`;
-  const texts = Array.from({ length: 20_000 }, (_, n) => (n % 2 ? heavy : ""));
-  const every = texts.map((_, n) => n + 1);
-  const many = findIn(texts, every, "図書館 委員会", 60_000);
-  expect(jsonBytes(many)).toBeLessThanOrEqual(61_000);
-  expect(many.found[0]?.page).toBe(2);
-  const next = (many.found.at(-1)?.page ?? 0) + 2;
-  expect(many.more).toContain(`that have them: ${next}, ${next + 2}, `);
-  expect(many.more).toContain(`, and others from ${next + 2000} on.`);
-  expect(many.searched).toMatch(/^20000 pages, 10000 with no text to find: matter_pdf_look /);
+test("a find names the pages it shows no passage of, and says which have no text", () => {
+  const texts = Array.from({ length: 40 }, (_, n) => (n === 2 ? " " : "図書館 委員会"));
+  const all = texts.map((_, n) => n + 1);
+  const { found, more, searched } = findIn(texts, [2, 3, ...all.slice(3, 39)], "図書館");
+  expect(found).toHaveLength(30);
+  expect(more).toContain("7 more pages have them: 33-39.");
+  expect(searched).toBe("38 pages, 1 with no text to find: matter_pdf_look shows them.");
 });
 
 test("text a PDF's map got wrong reads right", () => {

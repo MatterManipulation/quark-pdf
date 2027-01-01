@@ -331,7 +331,7 @@ export const toolsService = defineService("tools", {
       find: Schema.optionalKey(
         given(200, {
           description:
-            "Words to find, also inside longer words: every page that has them all, in any order, with the passage where they are nearest. matter_pdf_comment finds its own quote.",
+            "Words to find, even inside others: answers each page with them all, and where.",
         }),
       ),
     },
@@ -341,7 +341,7 @@ export const toolsService = defineService("tools", {
     tool: {
       title: "Read a version's text",
       description:
-        "A version's text, and its PDF's path: the `pages` asked for, or, with `find`, every page that has certain words, and where. With neither, a long document answers with an outline to choose pages from.",
+        "The text of a version's pages (the latest unless `version`), and its PDF's path. Without `pages` or `find`, a long document answers with an outline to choose pages from.",
       read: true,
     },
   },
