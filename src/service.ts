@@ -207,9 +207,9 @@ const readSchema = Schema.Struct({
   path: Schema.String,
   pageCount: count,
   changedFromPrevious: Schema.optionalKey(Schema.Array(pageNumber)),
-  outline: Schema.optionalKey(
-    Schema.Array(Schema.Struct({ page: pageNumber, starts: Schema.String, chars: count })),
-  ),
+  outline: Schema.optionalKey(Schema.String).annotate({
+    description: "A line a page: its number, then how its text starts.",
+  }),
   next: Schema.optionalKey(Schema.String),
   pages: Schema.optionalKey(
     Schema.Array(

@@ -69,12 +69,17 @@ const readText = Effect.fn(function* (input: InputOf<"read">) {
     pageCount: version.pages,
     ...(version.changed ? { changedFromPrevious: version.changed } : {}),
   };
-  if (!input.pages && chars > OUTLINE_ABOVE)
+  if (!input.pages && chars > OUTLINE_ABOVE) {
+    const { outline, every } = outlineOf(
+      pageTexts.map((page) => page.text),
+      TEXT_BUDGET - jsonBytes(about),
+    );
     return {
       ...about,
-      outline: outlineOf(pageTexts.map((page) => page.text)),
-      next: `${chars} characters in all: give pages, such as "2-4", for their text.`,
+      outline,
+      next: `${chars} characters in all${every > 1 ? `, and only one page in ${every} is listed, as all are too many for one answer` : ""}: give pages, such as "2-4", for their text.`,
     };
+  }
   const wanted = input.pages
     ? pagesIn(input.pages, pageTexts.length)
     : pageTexts.map((_, index) => index + 1);
@@ -88,7 +93,7 @@ const readText = Effect.fn(function* (input: InputOf<"read">) {
   // is cut to fit when it alone is too large; then where to go on from.
   const { page: pages, rest } = pageFrom(wanted, 0, {
     most: wanted.length,
-    room: TEXT_BUDGET,
+    room: TEXT_BUDGET - jsonBytes(about),
     answer: (page) => ({ page, text: pageTexts[page - 1]?.text ?? "" }),
     cut: (page, room) => {
       const whole = pageTexts[page - 1]?.text ?? "";

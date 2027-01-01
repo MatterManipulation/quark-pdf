@@ -10,6 +10,7 @@ import {
 } from "../src/feedback.js";
 import type { Comment, PdfDocument } from "../src/model.js";
 import { outlineOf } from "../src/outline.js";
+import { jsonBytes } from "../src/paging.js";
 import { findQuote, mergeLines, type TextRun, textIn } from "../src/quotes.js";
 import { pagesIn } from "../src/ranges.js";
 import { repairText } from "../src/text.js";
@@ -148,18 +149,38 @@ test("a hand-off's first line is the person's to read; the rest tells the agent 
   expect(told.length).toBeLessThanOrEqual(1000);
 });
 
-test("an outline gives each page's first line and how long it is", () => {
-  const outline = outlineOf([
-    "  Quarterly report\nRevenue grew.",
-    "",
-    `Outlook ${"x".repeat(200)}`,
-  ]);
-  expect(outline).toEqual([
-    { page: 1, starts: "Quarterly report", chars: 32 },
-    { page: 2, starts: "", chars: 0 },
-    { page: 3, starts: expect.stringMatching(/^Outlook x+…$/), chars: 208 },
-  ]);
-  expect(outline[2]?.starts.length).toBeLessThanOrEqual(81);
+/** An outline with room for every line. */
+const wholeOutline = (texts: readonly string[]) => outlineOf(texts, 60_000).outline.split("\n");
+
+test("an outline gives each page's first line, or says it has no text", () => {
+  expect(
+    wholeOutline(["  Quarterly report\nRevenue grew.", "", `Outlook ${"x".repeat(200)}`]),
+  ).toEqual(["1: Quarterly report", "2: (no text)", `3: Outlook ${"x".repeat(72)}…`]);
+});
+
+test("an outline fits its bytes at any length and in any script, and says which pages it lists", () => {
+  const room = 60_000;
+  // Each heading its own, past where an outline cuts it.
+  const headings = {
+    Latin: (n: number) => `${"On the keeping of records ".repeat(4)}${n}`,
+    CJK: (n: number) => `第${n}章 ${"図書館の利用と記録について".repeat(8)}`,
+    quoted: (n: number) => `"${n}\\" ${'"\\'.repeat(60)}`,
+    // Each two code units, so some cut falls inside one.
+    emoji: (n: number) => `${n % 2 ? "x" : ""}${"📚".repeat(60)}`,
+  };
+  for (const [script, heading] of Object.entries(headings))
+    for (const pages of [500, 2000, 5000, 20_000]) {
+      const texts = Array.from({ length: pages }, (_, i) => `${heading(i)}\nBody ${"ab"[i % 2]}`);
+      const { outline, every } = outlineOf(texts, room);
+      const said = `${script}, ${pages} pages`;
+      expect(jsonBytes(outline), said).toBeLessThanOrEqual(room);
+      expect(outline, said).not.toMatch(/\p{Surrogate}/u);
+      const listed = outline.split("\n").map((line) => Number(line.split(":")[0]));
+      expect(listed, said).toEqual(
+        Array.from({ length: Math.ceil(pages / every) }, (_, i) => i * every + 1),
+      );
+      if (pages === 500) expect(every, said).toBe(1);
+    }
 });
 
 test("a document's summary keeps a long note short: the agent wrote it", () => {
@@ -188,12 +209,15 @@ test("a document's summary keeps a long note short: the agent wrote it", () => {
 
 test("an outline skips the running header or footer a page's text starts with", () => {
   const footer = (n: number) => `${n} / 3The Report · Q3`;
-  const outline = outlineOf(["Intro\nWhy", `${footer(2)}\nMethods\nHow`, `${footer(3)}\nResults`]);
-  expect(outline.map((page) => page.starts)).toEqual(["Intro", "Methods", "Results"]);
-  // A page with nothing but lines found on most pages starts with its first.
   expect(
-    outlineOf(["Part 1\nSame", "Part 2\nSame", "Part 3\nSame"]).map((page) => page.starts),
-  ).toEqual(["Part 1", "Part 2", "Part 3"]);
+    wholeOutline(["Intro\nWhy", `${footer(2)}\nMethods\nHow`, `${footer(3)}\nResults`]),
+  ).toEqual(["1: Intro", "2: Methods", "3: Results"]);
+  // A page with nothing but lines found on most pages starts with its first.
+  expect(wholeOutline(["Part 1\nSame", "Part 2\nSame", "Part 3\nSame"])).toEqual([
+    "1: Part 1",
+    "2: Part 2",
+    "3: Part 3",
+  ]);
 });
 
 test("a document's window goes back to the library from Matter's header", () => {
