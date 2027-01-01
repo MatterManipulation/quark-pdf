@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Reading through a long scanned PDF no longer fills memory: each page is let go once it is out of view, and all of them when the document is closed.
 - The library shows every computer's PDFs here, each computer's under its name; a document opens and is removed on its own computer, and the **+** at a computer's name opens a PDF there. A computer that can't be reached keeps its PDFs listed, dimmed. With one computer nothing changes.
 - Away from a document's computer, its file's line copies its path, and a dropped PDF says it can't be given to a document there. A file chooser that can't open says why.
 - Under a finger, a card's Remove and a thread's Resolve are in sight, and every control is a 40 px target. A gone agent's line says "Gone" where its words don't fit.
