@@ -204,14 +204,9 @@ function Shelf({
   const [removal, setRemoval] = useState<Readonly<PdfDocument>>();
   // Why a Remove failed, said on the card it was asked of.
   const [unremoved, setUnremoved] = useState<{ id: string; problem: Problem }>();
-  // A card not drawn yet is as wide as the middle one of the covers drawn, as
-  // most are, so those in sight stay where they are as others are drawn.
+  // A card not drawn yet has the shape of the first cover drawn: on a shelf of
+  // one paper size, those in sight stay where they are as others are drawn.
   const [usual, setUsual] = useState<number>();
-  const shapes = useRef<readonly number[]>([]);
-  const onShape = (shape: number) => {
-    shapes.current = [...shapes.current, shape].sort((a, b) => a - b);
-    setUsual(shapes.current[shapes.current.length >> 1]);
-  };
   const documents = [...library.documents].sort((a, b) =>
     (b.versions.at(-1)?.at ?? b.at).localeCompare(a.versions.at(-1)?.at ?? a.at),
   );
@@ -228,7 +223,7 @@ function Shelf({
               root={library.root}
               client={client}
               usual={usual}
-              onShape={onShape}
+              onShape={(shape) => setUsual((first) => first ?? shape)}
               covered={covers}
               shelves={shelves}
               onOpen={() => navigate("review", { id: doc.id })}

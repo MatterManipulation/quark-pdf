@@ -1390,8 +1390,8 @@ test("a cover is read once its card has been near what the shelf shows, in the s
   expect(read()).toEqual(["a", "b", "d"]);
   const covers = [...document.querySelectorAll<HTMLImageElement>(".pdf-card img")];
   expect(covers).toHaveLength(3);
-  // The one not drawn is as wide as the middle one of those that are.
-  const widths = [595, 595, 960];
+  // The one not drawn has the shape of the first that was.
+  const widths = [595, 960, 612];
   await act(async () => {
     for (const [index, cover] of covers.entries()) {
       Object.defineProperties(cover, {
@@ -1405,7 +1405,7 @@ test("a cover is read once its card has been near what the shelf shows, in the s
     [...document.querySelectorAll<HTMLElement>(".pdf-card")].map((card) =>
       Math.round(Number(card.style.getPropertyValue("--pdf-shape")) * 842),
     ),
-  ).toEqual([595, 595, 595, 960]);
+  ).toEqual([595, 960, 595, 612]);
   vi.useRealTimers();
   vi.mocked(thumbnail).mockReset();
   vi.mocked(thumbnail).mockImplementation(() => new Promise(() => undefined));
