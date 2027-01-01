@@ -1,7 +1,7 @@
 import { type RefObject, useEffect, useLayoutEffect, useState } from "react";
 import type { Loaded } from "./assets.js";
 import { useAsset } from "./assets.js";
-import { type LoadedPdf, loadPdf } from "./pdfjs.js";
+import { loadPdf, type PDFDocumentProxy, pageSizes } from "./pdfjs.js";
 
 /** Whether `element` is within `margin` pixels of what `root` shows: a page
  * is drawn only near where the person reads. */
@@ -49,9 +49,17 @@ export function useWidth(element: RefObject<HTMLElement | null>): number | undef
   return width;
 }
 
+export interface LoadedPdf {
+  pdf: PDFDocumentProxy;
+  sizes: { width: number; height: number }[];
+}
+
 /** The PDF at `url`, `length` bytes long, and its pages' sizes, once read; or
  * why it couldn't be. What was read for another link stays as `last` until
  * this one is read. */
 export function usePdf(url: string | undefined, length = 0): Loaded<LoadedPdf> {
-  return useAsset(url, (link) => loadPdf(link, length));
+  return useAsset(url, async (link) => {
+    const pdf = await loadPdf(link, length);
+    return { pdf, sizes: await pageSizes(pdf) };
+  });
 }

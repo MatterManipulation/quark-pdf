@@ -14,7 +14,7 @@ import { type PageDrawing, pagesService, pdfService } from "../src/service.js";
 import ui from "../ui/index.js";
 import { LibraryPlace } from "../ui/LibraryView.js";
 import { PageMarks } from "../ui/PageMarks.js";
-import { drawPages, type LoadedPdf, loadPdf, thumbnail } from "../ui/pdfjs.js";
+import { drawPages, loadPdf, type PDFDocumentProxy, pageSizes, thumbnail } from "../ui/pdfjs.js";
 import { type Selected, useSelection } from "../ui/selection.js";
 import { views } from "../ui/views.js";
 
@@ -42,6 +42,7 @@ vi.mock("@matter/ui", async (importActual) => ({
 vi.mock("../ui/pdfjs.js", () => ({
   drawPages: vi.fn(),
   loadPdf: vi.fn(() => new Promise(() => undefined)),
+  pageSizes: vi.fn(() => new Promise(() => undefined)),
   thumbnail: vi.fn(() => new Promise(() => undefined)),
 }));
 
@@ -368,26 +369,24 @@ test("resolving one thread while another's resolve is under way resolves both", 
  * canvas fallback text stands in for the page's drawn contents. */
 const pdfDrawn = (drawn: Promise<void>, contents = "") =>
   ({
-    pdf: {
-      getPage: async () => ({
-        getViewport: () => ({ width: 612, height: 792 }),
-        render: ({ canvas }: { canvas: HTMLCanvasElement }) => ({
-          promise: drawn.then(() => {
-            canvas.textContent = contents;
-          }),
-          cancel() {},
+    getPage: async () => ({
+      getViewport: () => ({ width: 612, height: 792 }),
+      render: ({ canvas }: { canvas: HTMLCanvasElement }) => ({
+        promise: drawn.then(() => {
+          canvas.textContent = contents;
         }),
-        streamTextContent: () => ({}),
+        cancel() {},
       }),
-    },
-    sizes: [{ width: 612, height: 792 }],
-  }) as unknown as LoadedPdf;
+      streamTextContent: () => ({}),
+    }),
+  }) as unknown as PDFDocumentProxy;
 
 test("a version's pages take its threads, and count as seen, only once they are drawn as its own", async () => {
   laidOut({ near: true });
-  const read = gate<LoadedPdf>();
+  const read = gate<PDFDocumentProxy>();
   const drawing = gate<void>();
   const first = pdfDrawn(Promise.resolve());
+  vi.mocked(pageSizes).mockResolvedValue([{ width: 612, height: 792 }]);
   vi.mocked(loadPdf).mockImplementation((url) =>
     url.endsWith("v1.pdf") ? Promise.resolve(first) : read.opened,
   );
@@ -419,7 +418,8 @@ test("a version's pages take its threads, and count as seen, only once they are 
 test("a page that couldn't be drawn doesn't keep showing the version before", async () => {
   laidOut({ near: true });
   vi.spyOn(console, "warn").mockImplementation(() => undefined);
-  const read = gate<LoadedPdf>();
+  const read = gate<PDFDocumentProxy>();
+  vi.mocked(pageSizes).mockResolvedValue([{ width: 612, height: 792 }]);
   vi.mocked(loadPdf).mockImplementation((url) =>
     url.endsWith("v1.pdf") ? Promise.resolve(pdfDrawn(Promise.resolve())) : read.opened,
   );
@@ -437,7 +437,8 @@ test("a page that couldn't be drawn doesn't keep showing the version before", as
 
 test("a document's latest version isn't seen for another's having been drawn", async () => {
   laidOut({ near: true });
-  const read = gate<LoadedPdf>();
+  const read = gate<PDFDocumentProxy>();
+  vi.mocked(pageSizes).mockResolvedValue([{ width: 612, height: 792 }]);
   vi.mocked(loadPdf).mockImplementation((url) =>
     url.includes("/d1/") ? Promise.resolve(pdfDrawn(Promise.resolve())) : read.opened,
   );
@@ -499,6 +500,7 @@ function gate<A>() {
 
 test("a PDF dropped on an open document opens as a document of its own, as on the library", async () => {
   laidOut({ near: true });
+  vi.mocked(pageSizes).mockResolvedValue([{ width: 612, height: 792 }]);
   const run = runOf({ "workspace.state": reviewed(1, []) });
   await draw(
     run,
@@ -1033,10 +1035,11 @@ async function drawHeld(
 
 test("a held document draws its latest version's pages, follows the next one there, and counts it seen", async () => {
   laidOut({ near: true });
-  const firstRead = gate<LoadedPdf>();
+  const firstRead = gate<PDFDocumentProxy>();
   const firstDraw = gate<void>();
-  const nextRead = gate<LoadedPdf>();
+  const nextRead = gate<PDFDocumentProxy>();
   const nextDraw = gate<void>();
+  vi.mocked(pageSizes).mockResolvedValue([{ width: 612, height: 792 }]);
   vi.mocked(loadPdf).mockImplementation((url) =>
     url.endsWith("v1.pdf") ? firstRead.opened : nextRead.opened,
   );
@@ -1080,8 +1083,9 @@ test("a held document draws its latest version's pages, follows the next one the
 
 test("a reused holder counts only the document and version drawn there as seen", async () => {
   laidOut({ near: true });
-  const read = gate<LoadedPdf>();
+  const read = gate<PDFDocumentProxy>();
   const drawn = gate<void>();
+  vi.mocked(pageSizes).mockResolvedValue([{ width: 612, height: 792 }]);
   vi.mocked(loadPdf).mockImplementation((url) =>
     url.includes("/d1/") ? Promise.resolve(pdfDrawn(Promise.resolve(), "Thesis v2")) : read.opened,
   );
@@ -1135,6 +1139,7 @@ test("a held document opens in PDF from its holder's box, and leaves that to Mat
 
 test("a held document says why its file or a version can't be read, and that it was removed", async () => {
   laidOut({ near: true });
+  vi.mocked(pageSizes).mockResolvedValue([{ width: 612, height: 792 }]);
   vi.mocked(loadPdf).mockRejectedValue(new Error("Invalid PDF structure"));
   const [doc] = reviewed(1, []).documents;
   if (!doc) throw new Error("No document");

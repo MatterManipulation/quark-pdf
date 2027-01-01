@@ -119,10 +119,10 @@ const textOf = async (pdf: PDFDocumentProxy, number: number) => {
 };
 
 test("a long version is read only where it is shown, and a short one whole", async () => {
-  const { loadPdf } = await import("../ui/pdfjs.js");
+  const { loadPdf, pageSizes } = await import("../ui/pdfjs.js");
   const server = await longVersion();
-  const { pdf, sizes } = await loadPdf("file:///long.pdf", server.length);
-  expect(sizes.map(({ width }) => width)).toEqual([601, 602, 603, 604]);
+  const pdf = await loadPdf("file:///long.pdf", server.length);
+  expect((await pageSizes(pdf)).map(({ width }) => width)).toEqual([601, 602, 603, 604]);
   expect(await textOf(pdf, 3)).toBe("Page 3");
   expect(server.asked.every(({ range }) => range !== null)).toBe(true);
   expect(server.asked.reduce((sum, { bytes }) => sum + bytes, 0)).toBeLessThan(PAGE_BYTES * 2);
@@ -146,7 +146,7 @@ test("a page of an open version comes once the connection is back", async () => 
   };
   for (const lost of ["unreached", "away"] as const) {
     server.is = "up";
-    const { pdf } = await loadPdf(`file:///${lost}.pdf`, server.length);
+    const pdf = await loadPdf(`file:///${lost}.pdf`, server.length);
     server.is = lost;
     server.asked = [];
     const text = textOf(pdf, 2);
@@ -170,7 +170,7 @@ test("a page of an open version comes once the connection is back", async () => 
 test("an open version whose file was removed is let go, and asks for nothing more", async () => {
   const { loadPdf } = await import("../ui/pdfjs.js");
   const server = await longVersion();
-  const { pdf } = await loadPdf("file:///removed.pdf", server.length);
+  const pdf = await loadPdf("file:///removed.pdf", server.length);
   server.is = "removed";
   server.asked = [];
   void textOf(pdf, 2).catch(() => undefined);
@@ -180,14 +180,13 @@ test("an open version whose file was removed is let go, and asks for nothing mor
   expect(vi.getTimerCount()).toBe(0);
   await expect(textOf(pdf, 1)).rejects.toThrow();
   server.is = "up";
-  const again = await loadPdf("file:///removed.pdf", server.length);
-  expect(await textOf(again.pdf, 2)).toBe("Page 2");
+  expect(await textOf(await loadPdf("file:///removed.pdf", server.length), 2)).toBe("Page 2");
 });
 
 test("a version pushed out by newer ones while its connection is lost asks for nothing more", async () => {
   const { loadPdf } = await import("../ui/pdfjs.js");
   const server = await longVersion();
-  const { pdf } = await loadPdf("file:///oldest.pdf", server.length);
+  const pdf = await loadPdf("file:///oldest.pdf", server.length);
   server.is = "unreached";
   server.asked = [];
   void textOf(pdf, 2).catch(() => undefined);

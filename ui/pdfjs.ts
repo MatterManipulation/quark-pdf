@@ -95,50 +95,44 @@ function readPdf<A>(
   return Promise.race([read(), stopped]);
 }
 
-/** An open PDF, and each page's size in points, at scale 1. */
-export interface LoadedPdf {
-  pdf: PDFDocumentProxy;
-  sizes: { width: number; height: number }[];
-}
-
 /** Documents open now, by their file's link: a version's file never changes,
  * so one stays good for as long as it is kept. Only versions are read
  * through it; a draft's drawing reads its file anew (`drawPages`). */
-const open = new Map<string, { loaded: Promise<LoadedPdf>; stop: AbortController }>();
+const open = new Map<string, { pdf: Promise<PDFDocumentProxy>; stop: AbortController }>();
 const KEEP = 8;
 
-/** The PDF at `url` (a `client.fileUrl` link), `length` bytes long, and its
- * pages' sizes, read once and kept a while. */
-export function loadPdf(url: string, length: number): Promise<LoadedPdf> {
+/** The PDF at `url` (a `client.fileUrl` link), `length` bytes long, opened
+ * once and kept a while. */
+export function loadPdf(url: string, length: number): Promise<PDFDocumentProxy> {
   const kept = open.get(url);
   if (kept) {
     // Most recently used last, so the oldest goes first.
     open.delete(url);
     open.set(url, kept);
-    return kept.loaded;
+    return kept.pdf;
   }
   const stop = new AbortController();
-  const loaded = readPdf(url, length, stop, async (pdf, opened) => {
+  const pdf = readPdf(url, length, stop, async (pdf, opened) => {
     // Nothing of it shows before its pages' sizes are read.
-    const sizes = await pageSizes(pdf);
+    await pageSizes(pdf);
     opened();
-    return { pdf, sizes };
+    return pdf;
   });
-  open.set(url, { loaded, stop });
+  open.set(url, { pdf, stop });
   stop.signal.addEventListener("abort", () => {
     if (open.get(url)?.stop === stop) open.delete(url);
   });
-  loaded.catch(() => stop.abort());
+  pdf.catch(() => stop.abort());
   for (const oldest of open.values()) {
     if (open.size <= KEEP) break;
     oldest.stop.abort();
   }
-  return loaded;
+  return pdf;
 }
 
-/** The size of each page (`LoadedPdf`). The pages are asked for at once: their
- * records may be spread through the file, a round trip each. */
-function pageSizes(pdf: PDFDocumentProxy): Promise<LoadedPdf["sizes"]> {
+/** Each page's size in points, at scale 1. The pages are asked for at once:
+ * their records may be spread through the file, a round trip each. */
+export function pageSizes(pdf: PDFDocumentProxy): Promise<{ width: number; height: number }[]> {
   return Promise.all(
     Array.from({ length: pdf.numPages }, async (_, index) => {
       const { width, height } = (await pdf.getPage(index + 1)).getViewport({ scale: 1 });
