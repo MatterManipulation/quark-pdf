@@ -83,18 +83,18 @@ export const anchorFor = Effect.fn(function* (
   });
 });
 
-/** The page's text inside an area, when it has any: what an agent searches its source for. */
-const textUnder = (version: Readonly<Version>, page: number, box: Box) =>
-  PdfLibrary.use((library) =>
-    io(() => readFile(library.path(version.file))).pipe(
-      Effect.flatMap((bytes) => pageRuns(bytes, page)),
-      Effect.map((runs) => textIn(runs, box) || undefined),
-      // An area without its text is still the person's comment.
-      Effect.catch((failed) =>
-        Effect.logWarning("No text for an area", Cause.die(failed.cause)).pipe(
-          Effect.as(undefined),
-        ),
-      ),
+/** The page's text inside an area, when it has any: what an agent searches its
+ * source for. A page kept as having none, such as a scan's, isn't read again. */
+const textUnder = (document: string, version: Readonly<Version>, page: number, box: Box) =>
+  Effect.gen(function* () {
+    if (!(yield* texts(document, version.n))[page - 1]?.text.trim()) return undefined;
+    const library = yield* PdfLibrary;
+    const bytes = yield* io(() => readFile(library.path(version.file)));
+    return textIn(yield* pageRuns(bytes, page), box) || undefined;
+  }).pipe(
+    // An area without its text is still the person's comment.
+    Effect.catch((failed) =>
+      Effect.logWarning("No text for an area", Cause.die(failed.cause)).pipe(Effect.as(undefined)),
     ),
   );
 
@@ -128,7 +128,7 @@ export const comment = Effect.fn(function* (input: Commenting) {
   const snapshot = yield* keepSnapshot(id, input.snapshot);
   const areaText =
     input.anchor.kind === "area"
-      ? yield* textUnder(version, input.anchor.page, input.anchor.box)
+      ? yield* textUnder(document.id, version, input.anchor.page, input.anchor.box)
       : undefined;
   const made: Comment = {
     id,
