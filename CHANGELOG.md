@@ -7,6 +7,7 @@
 - Under a finger, a card's Remove and a thread's Resolve are in sight, and every control is a 40 px target. A gone agent's line says "Gone" where its words don't fit.
 
 - Keys chosen for Open a PDF… work while typing a comment.
+- An agent that asks for a very long PDF without naming pages gets an outline that fits its answer, a line a page, instead of a failure; where even short lines are too many, it lists one page in every few and says so.
 
 - Agents can see PDF pages while Matter's window is covered, minimised or hidden, with the same annotations and layers as when it is shown.
 

@@ -1,12 +1,13 @@
 // What an agent's answers carry when a library, a document or its threads
 // grow large: writes answer what they did, lists page, and a page too large
 // to send is cut with a note.
-import { writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { mkdir, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { expect, it } from "@effect/vitest";
 import { QUARK_LIMITS } from "@matter/sdk";
 import { runQuark } from "@matter/testing";
 import * as Effect from "effect/Effect";
+import { textFile } from "../src/model.js";
 import { pdfService, toolsService } from "../src/service.js";
 import { makePdf } from "./fixtures.js";
 import { at, manyComments, manyDocuments, poster, textBytes } from "./large.js";
@@ -203,5 +204,40 @@ it.effect("a page too large to send answers as much of its text as fits, cut at 
     expect(page.cut).toMatch(/1\d\d,\d{3} characters/);
     expect(page.text.endsWith("\n")).toBe(false);
     expect(page.text.split("\n").every((line: string) => line.length > 400)).toBe(true);
+  }),
+);
+
+it.effect("a document of thousands of changed pages answers with an outline that fits", () =>
+  Effect.gen(function* () {
+    const pages = 5000;
+    const library = manyDocuments(1);
+    const [document] = library.documents;
+    const [version] = document?.versions ?? [];
+    const changed = Array.from({ length: pages }, (_, index) => index + 1);
+    const q = yield* withLibrary({
+      ...library,
+      documents: [{ ...document, versions: [{ ...version, pages, changed }] }],
+    });
+    // Its pages' text as kept beside its file, so no PDF is read.
+    const kept = join(q.dataDir, textFile("d0001", 1));
+    yield* Effect.promise(async () => {
+      await mkdir(dirname(kept), { recursive: true });
+      await writeFile(
+        kept,
+        JSON.stringify({
+          format: 2,
+          pages: changed.map((n) => ({
+            text: `第${n}章 ${"図書館の利用と記録について".repeat(8)}`,
+            width: 600,
+            height: 800,
+          })),
+        }),
+      );
+    });
+    const answer = yield* q.agent.mcp("matter_pdf_read", { document: "d0001" });
+    expect(textBytes(answer as never)).toBeLessThanOrEqual(QUARK_LIMITS.agentResultBytes);
+    const read = parsed(answer);
+    expect(read.outline).toMatch(/^1: 第1章/);
+    expect(read.next).toMatch(/only one page in \d+ is listed.*: give pages/);
   }),
 );

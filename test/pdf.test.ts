@@ -119,7 +119,8 @@ it.effect("returns an outline for long text and coded refusals for invalid pages
       ]),
     );
     const { id } = yield* q.call(pdfService.addFile, { path: file });
-    expect((yield* q.agent.call(toolsService.read, { document: id })).outline).toHaveLength(20);
+    const { outline } = yield* q.agent.call(toolsService.read, { document: id });
+    expect(outline?.split("\n")).toHaveLength(20);
     const result = yield* q.agent
       .call(toolsService.read, { document: id, pages: "99" })
       .pipe(Effect.flip);
