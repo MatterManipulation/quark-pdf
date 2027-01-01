@@ -15,7 +15,7 @@ const SPAN = 65_536;
 /** How long a span lost with the connection waits to be asked again: twice as
  * long each time it is lost anew, up to the most. */
 const AGAIN_MS = 2_000;
-const AGAIN_MOST_MS = 30_000;
+const AGAIN_MOST_MS = 10_000;
 
 /** A version's file, `length` bytes long, read by the spans pdf.js asks for
  * until `stop`. pdf.js can't be told a span failed, and would wait for it for
