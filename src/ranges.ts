@@ -1,3 +1,6 @@
+/** The longest range an agent gives, in characters. */
+export const RANGE_MOST = 200;
+
 /** The pages a range such as "2-4, 7" names, of `count`, in order, each once;
  * undefined when it names none of them or isn't a range. */
 export function pagesIn(range: string, count: number): number[] | undefined {
