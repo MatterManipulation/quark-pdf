@@ -8,7 +8,7 @@
 
 - Keys chosen for Open a PDF… work while typing a comment.
 
-- A phone loads Matter sooner, as what draws PDFs is loaded only once one is shown, and scrolling through pages with pictures or many fonts is smoother.
+- A phone loads Matter sooner, as what draws PDFs is loaded only once one is shown. Pages with many fonts scroll more smoothly, except in Matter's iPhone app.
 
 - Agents can see PDF pages while Matter's window is covered, minimised or hidden, with the same annotations and layers as when it is shown.
 
