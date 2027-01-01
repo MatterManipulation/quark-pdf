@@ -19,6 +19,9 @@ export function useKeptPlace(desk: RefObject<HTMLElement | null>) {
     const scroller = desk.current;
     if (!scroller) return;
     const read = () => {
+      place.current = undefined;
+      // At the very top it stays there, with what is above the first page in view.
+      if (scroller.scrollTop <= 0) return;
       const pages = scroller.querySelectorAll<HTMLElement>('.pdf-page[data-side="current"]');
       // The last page that starts at or above the top: they are in order down the desk.
       let [first, last] = [0, pages.length - 1];

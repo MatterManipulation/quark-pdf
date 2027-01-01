@@ -97,7 +97,8 @@ beforeEach(() => {
               ),
             ),
           ),
-        GUTTER,
+        // Comparing, each side's version is named above its pages.
+        GUTTER + (this.closest("[data-compare]") ? 32 : 0),
       );
   });
   host = document.createElement("div");
@@ -160,9 +161,11 @@ test.each([2, 5, 8, 10])(
   },
 );
 
-test("the first page's top, and its room above, stay at the top as it is zoomed", async () => {
+test("the first page's top, and its room above, stay at the top as it is zoomed or compared", async () => {
   await show(1.6);
   await press("Zoom out");
   await press("Fit");
+  expect(desk().scrollTop).toBe(0);
+  await show(0.5, true);
   expect(desk().scrollTop).toBe(0);
 });
