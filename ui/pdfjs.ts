@@ -12,6 +12,9 @@ export type { PDFDocumentProxy };
 const WHOLE_MOST = 2_000_000;
 /** The least pdf.js asks of a longer file at once. */
 const SPAN = 65_536;
+/** A version's file up to this long goes on being read, a span at a time, while
+ * nothing else of it is asked for: once read, a lost connection takes nothing. */
+const REST_MOST = 30_000_000;
 /** How long a span lost with the connection waits to be asked again: twice as
  * long each time it is lost anew, up to the most. */
 const AGAIN_MS = 2_000;
@@ -67,19 +70,21 @@ async function readWhole(url: string, signal: AbortSignal): Promise<Uint8Array> 
 
 /** What `use` makes of the PDF at `url`; `use` says when it is open
  * (`Spans.isOpen`). A version gives its `length` in bytes, and a long one is
- * read by spans; a file that may change gives none, and is read whole. `stop`
- * lets the PDF go, and fails what isn't made yet. */
+ * read by spans, and to its end where `readsRest` (`REST_MOST`); a file that
+ * may change gives none, and is read whole. `stop` lets the PDF go, and fails
+ * what isn't made yet. */
 function readPdf<A>(
   url: string,
   length = 0,
   stop: AbortController,
+  readsRest: boolean,
   use: (pdf: PDFDocumentProxy, opened: () => void) => Promise<A>,
 ): Promise<A> {
   const { signal } = stop;
   const read = async () => {
     const spans = length > WHOLE_MOST ? new Spans(url, length, stop) : undefined;
     const source = spans
-      ? { range: spans, rangeChunkSize: SPAN, disableAutoFetch: true }
+      ? { range: spans, rangeChunkSize: SPAN, disableStream: true, disableAutoFetch: !readsRest }
       : { data: await readWhole(url, signal) };
     signal.throwIfAborted();
     const task = getDocument({ ...source, verbosity: 0 });
@@ -112,7 +117,7 @@ export function loadPdf(url: string, length: number): Promise<PDFDocumentProxy> 
     return kept.pdf;
   }
   const stop = new AbortController();
-  const pdf = readPdf(url, length, stop, async (pdf, opened) => {
+  const pdf = readPdf(url, length, stop, length <= REST_MOST, async (pdf, opened) => {
     // Nothing of it shows before its pages' sizes are read.
     await pageSizes(pdf);
     opened();
@@ -153,7 +158,7 @@ async function readOnce<A>(
   const stopped = () => stop.abort();
   signal?.addEventListener("abort", stopped);
   try {
-    return await readPdf(url, length, stop, use);
+    return await readPdf(url, length, stop, false, use);
   } finally {
     signal?.removeEventListener("abort", stopped);
     stop.abort();

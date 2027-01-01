@@ -78,19 +78,21 @@ test("drawPages returns display pixels without animation frames or timers", asyn
   }
 });
 
-/** Each page's drawing is this long, as a scan's is. */
-const PAGE_BYTES = 600_000;
+/** Each page's drawing is this long, so the PDF is read only where it is shown;
+ * or `SCAN_BYTES`, as a scan's is, so it is read to its end. */
+const PAGE_BYTES = 8_000_000;
+const SCAN_BYTES = 600_000;
 
 /** A PDF of four long pages, "Page 1" and so on, and its server: `up`, or
  * answering as Matter does while it can't be reached, or once it is removed. */
-async function longVersion() {
+async function longVersion(pageBytes = PAGE_BYTES) {
   const made = await PDFDocument.create();
   const font = await made.embedFont(StandardFonts.Helvetica);
   for (let number = 1; number <= 4; number++) {
     const page = made.addPage([600 + number, 800]);
     page.node.setFontDictionary(PDFName.of("F"), font.ref);
-    const padding = `% ${"x".repeat(97)}\n`.repeat(PAGE_BYTES / 100);
-    const drawing = `${padding}BT /F 20 Tf 50 700 Td (Page ${number}) Tj ET`;
+    const drawing = Buffer.alloc(pageBytes, " ");
+    drawing.write(`BT /F 20 Tf 50 700 Td (Page ${number}) Tj ET`);
     page.node.set(PDFName.of("Contents"), made.context.register(made.context.stream(drawing)));
   }
   const file = await made.save();
@@ -129,6 +131,17 @@ test("a long version is read only where it is shown, and a short one whole", asy
   server.asked = [];
   await loadPdf("file:///short.pdf", 1_000);
   expect(server.asked).toEqual([{ range: null, bytes: server.length }]);
+});
+
+test("the rest of an open version comes by itself, each part once, and outlives the connection", async () => {
+  const { loadPdf } = await import("../ui/pdfjs.js");
+  const server = await longVersion(SCAN_BYTES);
+  const read = () => server.asked.reduce((sum, { bytes }) => sum + bytes, 0);
+  const pdf = await loadPdf("file:///scan.pdf", server.length);
+  await vi.waitFor(() => expect(read()).toBe(server.length));
+  server.is = "unreached";
+  expect(await textOf(pdf, 4)).toBe("Page 4");
+  expect(read()).toBe(server.length);
 });
 
 test("a page of an open version comes once the connection is back", async () => {
