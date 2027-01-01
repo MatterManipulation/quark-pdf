@@ -1374,10 +1374,24 @@ test("a cover is read once its card has been near what the shelf shows, in the s
   await wait(1000);
   expect([...roots]).toEqual([document.querySelector(".pdf-computers")]);
   expect(read()).toEqual([]);
+  /** The covers arrived show, `widths` wide each, on paper 842 high. */
+  const show = (...widths: number[]) =>
+    act(async () => {
+      for (const [index, cover] of document.querySelectorAll(".pdf-card img").entries()) {
+        if ("naturalWidth" in cover && cover.naturalWidth) continue;
+        Object.defineProperties(cover, {
+          naturalWidth: { value: widths[index] },
+          naturalHeight: { value: 842 },
+        });
+        cover.dispatchEvent(new Event("load"));
+      }
+    });
   await scroll(true, "a", "b");
   await wait(1000);
   expect(read()).toEqual(["a", "b"]);
-  // c goes by on the way to d.
+  await show(595, 960);
+  // c goes by on the way to d, which the connection is lost for.
+  vi.mocked(thumbnail).mockRejectedValueOnce(new TypeError("Failed to fetch"));
   await scroll(true, "c");
   await wait(50);
   await scroll(false, "a", "b", "c");
@@ -1385,22 +1399,17 @@ test("a cover is read once its card has been near what the shelf shows, in the s
   await wait(1000);
   expect(read()).toEqual(["a", "b", "d"]);
   // Back at the top, what was drawn is there, and nothing is read again.
+  await scroll(false, "d");
   await scroll(true, "a", "b");
   await wait(1000);
   expect(read()).toEqual(["a", "b", "d"]);
-  const covers = [...document.querySelectorAll<HTMLImageElement>(".pdf-card img")];
-  expect(covers).toHaveLength(3);
+  expect(document.querySelectorAll(".pdf-card img")).toHaveLength(2);
+  // Near d once more, its cover is asked for again.
+  await scroll(true, "d");
+  await wait(1000);
+  expect(read()).toEqual(["a", "b", "d", "d"]);
+  await show(595, 960, 612);
   // The one not drawn has the shape of the first that was.
-  const widths = [595, 960, 612];
-  await act(async () => {
-    for (const [index, cover] of covers.entries()) {
-      Object.defineProperties(cover, {
-        naturalWidth: { value: widths[index] },
-        naturalHeight: { value: 842 },
-      });
-      cover.dispatchEvent(new Event("load"));
-    }
-  });
   expect(
     [...document.querySelectorAll<HTMLElement>(".pdf-card")].map((card) =>
       Math.round(Number(card.style.getPropertyValue("--pdf-shape")) * 842),

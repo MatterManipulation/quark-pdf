@@ -285,17 +285,20 @@ function DocumentCard({
   onRemove?: () => void;
 }) {
   const latest = doc.versions.at(-1);
-  // A cover reads its PDF: only a card that has been near does, and it keeps it.
-  const card = useRef<HTMLLIElement>(null);
-  const near = useNear(card, shelves, NEAR);
-  const reached = useStayed(near, STAYED_MS);
-  const url = covered && reached && latest ? client.fileUrl(`${root}/${latest.file}`) : undefined;
-  // The cover drawn last shows until the latest version's is.
-  const cover = useAsset(url, (link) => thumbnail(link, THUMB_WIDTH));
-  const image = cover.kind === "ready" ? cover.value : cover.last;
   // The first page's width over its height: the card is as wide as its cover's shape.
   const [drawnShape, setDrawnShape] = useState<number>();
   const shape = drawnShape ?? usual;
+  // A cover reads its PDF: only a card near does, and one drawn keeps it. One
+  // that couldn't be read is asked for again the next time its card is near.
+  const card = useRef<HTMLLIElement>(null);
+  const near = useStayed(useNear(card, shelves, NEAR), STAYED_MS);
+  const url =
+    covered && (near || drawnShape) && latest
+      ? client.fileUrl(`${root}/${latest.file}`)
+      : undefined;
+  // The cover drawn last shows until the latest version's is.
+  const cover = useAsset(url, (link) => thumbnail(link, THUMB_WIDTH));
+  const image = cover.kind === "ready" ? cover.value : cover.last;
   const state = doc.handoff
     ? handoffState(doc.handoff)
     : latest && latest.n > doc.seen

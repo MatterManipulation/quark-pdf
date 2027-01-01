@@ -27,14 +27,16 @@ export function useNear(
   return near;
 }
 
-/** Whether `near` has held for `ms` milliseconds, once it has. */
+/** Whether `near` has held for `ms` milliseconds, until it no longer does. */
 export function useStayed(near: boolean, ms: number): boolean {
   const [stayed, setStayed] = useState(false);
   useEffect(() => {
-    if (!near || stayed) return;
-    const timer = setTimeout(() => setStayed(true), ms);
-    return () => clearTimeout(timer);
-  }, [near, stayed, ms]);
+    const timer = near ? setTimeout(() => setStayed(true), ms) : undefined;
+    return () => {
+      clearTimeout(timer);
+      setStayed(false);
+    };
+  }, [near, ms]);
   return stayed;
 }
 
