@@ -335,6 +335,29 @@ it.effect("an agent comment notification opens the commented older version", () 
   }),
 );
 
+it.effect("a box on a page kept as having no text is saved without reading the PDF", () =>
+  Effect.gen(function* () {
+    const q = yield* run();
+    const file = yield* fileAt(q.dataDir, [[], ["Said here"]]);
+    const { id } = yield* q.call(pdfService.addFile, { path: file });
+    const box = (page: number) =>
+      q.call(pdfService.comment, {
+        document: id,
+        version: 1,
+        anchor: { kind: "area", page, box: { x: 0, y: 0, w: 1, h: 1 } },
+        body: "Move this",
+      });
+    expect((yield* box(2)).areaText).toBe("Said here");
+    // Were it read again, the first page would say this.
+    yield* Effect.promise(async () =>
+      writeFile(
+        join(q.dataDir, `documents/${id}/v1.pdf`),
+        await makePdf([["Read again"], ["Said here"]]),
+      ),
+    );
+    expect((yield* box(1)).areaText).toBeUndefined();
+  }),
+);
 it.effect("an agent's comment on quoted text lands on the page that says it", () =>
   Effect.gen(function* () {
     const q = yield* run();
