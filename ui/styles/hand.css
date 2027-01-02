@@ -105,10 +105,11 @@
 [data-hand] :scope .pdf-page[data-changed]::before {
   left: 0;
 }
-/* A finger across is Matter's, for Back: the browser would take it for a scroll first. Pages that fit
-   the width need none across; closer ones do, and only their edge is kept for it (`PageEdge`), as
-   wide as Matter takes a finger for Back (`EDGE` in its edge-drag.ts), which it tells no quark. */
-[data-hand] :scope .pdf-desk:not([data-zoomed]) {
+/* A finger across is Matter's, for Back: the browser would take it for a scroll first. Pages no
+   wider than the screen need none across; wider ones do, and only their edge is kept for it
+   (`PageEdge`), as wide as Matter takes a finger for Back (`EDGE` in its edge-drag.ts), which it
+   tells no quark. */
+[data-hand] :scope .pdf-desk:not([data-wider]) {
   touch-action: pan-y;
 }
 .pdf-edge {
@@ -120,7 +121,7 @@
   touch-action: none;
   user-select: none;
 }
-.pdf-desk:not([data-zoomed][data-tool="text"]) + .pdf-edge {
+.pdf-desk:not([data-wider][data-tool="text"]) + .pdf-edge {
   pointer-events: none;
 }
 /* A box is drawn by one finger; two still move the pages. */

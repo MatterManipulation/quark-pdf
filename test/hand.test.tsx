@@ -703,15 +703,28 @@ test("closer, the left edge is a strip beside the pages, there all along", async
   const edge = host.querySelector(".pdf-edge");
   // Matter's Back passes by a finger on what was scrolled across, as the pages then are.
   expect(edge?.parentElement).toBe(desk()?.parentElement);
-  expect(desk()?.dataset.zoomed).toBeUndefined();
+  expect(desk()?.dataset.wider).toBeUndefined();
   const closer = () =>
     (frame.actions().more ?? [])
       .flat()
       .find((item) => "label" in item && item.label === "Zoom in") as { onSelect(): void };
   await act(async () => closer().onSelect());
-  expect(desk()?.dataset.zoomed).toBe("true");
+  expect(desk()?.dataset.wider).toBe("true");
   // Come as a finger is down, it would be something new to press, which an iPhone takes for a hover.
   expect(host.querySelector(".pdf-edge")).toBe(edge);
+});
+
+test.each([
+  ["a plan too wide to fit scrolls across, to be seen whole", 2592, "true"],
+  [
+    "a page that fits doesn't scroll across, its width a rounding over the screen's",
+    304.5,
+    undefined,
+  ],
+])("%s", async (_, width, wider) => {
+  vi.mocked(pageSizes).mockResolvedValue(Array(3).fill({ width, height: 1728 }));
+  await inHand(documentPlace);
+  expect(desk()?.dataset.wider).toBe(wider);
 });
 
 test("the page read is the first at the top and the last at the end, with every page in sight", async () => {

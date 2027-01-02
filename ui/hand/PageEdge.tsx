@@ -3,7 +3,7 @@ import { type RefObject, useRef } from "react";
 /** How far a finger goes before its way is decided, as Matter's Back has it. */
 const LOCK = 8;
 
-/** The left edge over pages closer than the width fitted, where a finger that goes across is
+/** The left edge over pages wider than the screen, where a finger that goes across is
  * Matter's, for Back. Matter leaves one to what was scrolled across under it, as such pages are, so
  * this lies beside `desk`, which scrolls them, and not in it. One that goes down scrolls the pages
  * from here, and a tap is given to what it covers. It stays on the page where it isn't wanted and

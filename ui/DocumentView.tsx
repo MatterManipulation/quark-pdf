@@ -256,6 +256,9 @@ function Workspace({
     ? fitScale(deskWidth, Math.max(widest, widestBefore))
     : fitScale(deskWidth - gutter * (before ? 3 : 2), widest + widestBefore);
   const { zoom, scale, zoomTo, setZoom } = useZoom(fit);
+  // In the hand they then scroll across: come closer to, or too wide for the least fit. Less than a
+  // pixel over is the fit's own rounding.
+  const wider = Math.max(widest, widestBefore) * scale >= deskWidth + 1;
   const pinching = usePinch(desk, hand, { scale, fit, zoom: setZoom });
   const read = usePageRead(desk, hand && drawn);
 
@@ -430,7 +433,7 @@ function Workspace({
       ref={desk}
       className="pdf-desk"
       data-tool={tool}
-      data-zoomed={zoom !== "fit" || undefined}
+      data-wider={wider || undefined}
       {...(hand
         ? {
             onPointerDown: () => {
