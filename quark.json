@@ -1,13 +1,19 @@
 {
   "id": "pdf",
   "title": "PDF",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "kit": "2026.12.30.03",
   "description": "Comment on PDFs and have an agent make the next version.",
   "window": {
     "width": 1180,
     "height": 820
   },
+  "files": [
+    "node_modules/pdfjs-dist/build/pdf.min.mjs",
+    "node_modules/pdfjs-dist/build/pdf.worker.min.mjs",
+    "node_modules/pdfjs-dist/wasm/jbig2.wasm",
+    "node_modules/pdfjs-dist/wasm/openjpeg.wasm"
+  ],
   "guides": [
     {
       "title": "Start a document",

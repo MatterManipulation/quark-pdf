@@ -32,7 +32,7 @@ import { handoffLine, handoffState, type PdfDocument } from "../src/model.js";
 import { pdfService } from "../src/service.js";
 import { useAsset } from "./assets.js";
 import { usePdfDrop } from "./dropping.js";
-import { useNear } from "./hooks.js";
+import { useNear, useStayed } from "./hooks.js";
 import { LiveDot, OpenPdfIcon, PlusIcon, TrashIcon } from "./icons.js";
 import { thumbnail } from "./pdfjs.js";
 import type { views } from "./views.js";
@@ -41,8 +41,11 @@ import { When } from "./When.js";
 const THUMB_WIDTH = 400;
 /** A row's small cover in the hand, sharp on a phone's screen. */
 const SMALL_WIDTH = 132;
-/** How far from sight, in pixels, a row's cover is read in the hand. */
+/** How far from sight, in pixels, a card's cover is read. */
 const NEAR = 300;
+/** How long, in milliseconds, it is near first on a shelf scrolled down: one
+ * scrolled past isn't read, and those at the top are drawn as it opens. */
+const STAYED_MS = 150;
 
 /** What failed, as the window says it. */
 type Problem = ReturnType<typeof problemOf>;
@@ -181,7 +184,8 @@ export function LibraryPlace({
               {(computer) => (
                 <Shelf
                   client={client}
-                  covers={computer.own && !behind}
+                  covers={computer.own}
+                  behind={behind}
                   shelves={shelves}
                   away={computer.named && isAway(computer)}
                   {...(computer.named ? { computer: computer.name } : {})}
@@ -225,12 +229,15 @@ function OpenOn({ name, here }: { name: string; here?: { pick(): void; busy: boo
 function Shelf({
   client,
   covers,
+  behind,
   shelves,
   away,
   computer,
 }: {
   client: QuarkClient;
   covers: boolean;
+  /** A document is open over it. */
+  behind: boolean;
   /** What the shelves scroll in. */
   shelves: RefObject<HTMLElement | null>;
   away: boolean;
@@ -244,6 +251,9 @@ function Shelf({
   const [removal, setRemoval] = useState<Readonly<PdfDocument>>();
   // Why a Remove failed, said on the card it was asked of.
   const [unremoved, setUnremoved] = useState<{ id: string; problem: Problem }>();
+  // A card not drawn yet has the shape of the first cover drawn: on a shelf of
+  // one paper size, those in sight stay where they are as others are drawn.
+  const [usual, setUsual] = useState<number>();
   const documents = [...library.documents].sort((a, b) =>
     (b.versions.at(-1)?.at ?? b.at).localeCompare(a.versions.at(-1)?.at ?? a.at),
   );
@@ -259,7 +269,10 @@ function Shelf({
               doc={doc}
               root={library.root}
               client={client}
+              usual={usual}
+              onShape={(shape) => setUsual((first) => first ?? shape)}
               covered={covers}
+              behind={behind}
               shelves={shelves}
               onOpen={() => {
                 navigate("review", { id: doc.id });
@@ -317,7 +330,10 @@ function DocumentCard({
   doc,
   root,
   client,
+  usual,
+  onShape,
   covered,
+  behind,
   shelves,
   problem,
   onOpen,
@@ -326,8 +342,14 @@ function DocumentCard({
   doc: Readonly<PdfDocument>;
   root: string;
   client: QuarkClient;
+  /** Its shape until its cover is drawn. */
+  usual: number | undefined;
+  /** Its cover is drawn, in this shape. */
+  onShape(shape: number): void;
   /** Whether its cover can be read here: the window's own computer's. */
   covered: boolean;
+  /** A document is open over it: no cover more is read. */
+  behind: boolean;
   shelves: RefObject<HTMLElement | null>;
   /** Why its Remove failed. */
   problem?: Problem;
@@ -338,15 +360,24 @@ function DocumentCard({
   const hand = useInHand();
   const menu = useActionMenu();
   const latest = doc.versions.at(-1);
-  // A phone may be far from its computer, and a cover reads the whole PDF: only a row near does.
-  const row = useRef<HTMLLIElement>(null);
-  const near = useNear(row, shelves, NEAR) || !hand;
-  const url = covered && near && latest ? client.fileUrl(`${root}/${latest.file}`) : undefined;
-  // The cover drawn last shows until the latest version's is.
-  const cover = useAsset(url, (link) => thumbnail(link, hand ? SMALL_WIDTH : THUMB_WIDTH));
-  const image = cover.kind === "ready" ? cover.value : cover.last;
   // The first page's width over its height: the card is as wide as its cover's shape.
-  const [shape, setShape] = useState<number>();
+  const [drawnShape, setDrawnShape] = useState<number>();
+  const shape = drawnShape ?? usual;
+  // A cover reads its PDF: only a card near does, and one drawn keeps it. One
+  // that couldn't be read is asked for again the next time its card is near.
+  const card = useRef<HTMLLIElement>(null);
+  const near = useStayed(useNear(card, shelves, NEAR) && !behind, () =>
+    shelves.current?.scrollTop ? STAYED_MS : 0,
+  );
+  const url =
+    covered && (near || drawnShape) && latest
+      ? client.fileUrl(`${root}/${latest.file}`)
+      : undefined;
+  // The cover drawn last shows until the latest version's is.
+  const cover = useAsset(url, (link) =>
+    thumbnail(link, latest?.bytes ?? 0, hand ? SMALL_WIDTH : THUMB_WIDTH),
+  );
+  const image = cover.kind === "ready" ? cover.value : cover.last;
   const state = doc.handoff
     ? handoffState(doc.handoff)
     : latest && latest.n > doc.seen
@@ -354,7 +385,7 @@ function DocumentCard({
       : undefined;
   return (
     <li
-      ref={hand ? row : undefined}
+      ref={card}
       className="pdf-card"
       style={shape ? ({ "--pdf-shape": shape } as CSSProperties) : undefined}
     >
@@ -371,9 +402,10 @@ function DocumentCard({
               className="pdf-paper"
               src={image}
               alt=""
-              onLoad={(event) =>
-                setShape(event.currentTarget.naturalWidth / event.currentTarget.naturalHeight)
-              }
+              onLoad={({ currentTarget: { naturalWidth, naturalHeight } }) => {
+                setDrawnShape(naturalWidth / naturalHeight);
+                onShape(naturalWidth / naturalHeight);
+              }}
             />
           ) : (
             <span className="pdf-paper" />

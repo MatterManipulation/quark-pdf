@@ -1,5 +1,5 @@
 import { useInHand } from "@matter/ui";
-import { TextLayer } from "pdfjs-dist";
+import type { TextLayer } from "pdfjs-dist";
 import {
   type CSSProperties,
   type ReactNode,
@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { pdfjs } from "./carried-pdfjs.js";
 import { useNear } from "./hooks.js";
 import type { PDFDocumentProxy } from "./pdfjs.js";
 
@@ -68,8 +69,6 @@ export function PageView({
    * effect below as it is (`drawnOf`), and for what is drawn over it (`shown`). */
   const drawnOf = useRef<PDFDocumentProxy>(undefined);
   const [shown, setShown] = useState<PDFDocumentProxy>();
-  /** The PDF last asked for this page, whose parts it keeps until they are let go. */
-  const asked = useRef<PDFDocumentProxy>(undefined);
   const stale = shown !== undefined && shown !== pdf;
 
   useEffect(() => {
@@ -92,19 +91,13 @@ export function PageView({
       holds(undefined);
     };
     if (!near) {
-      // Far from view. A PDF closed meanwhile has let go of everything itself.
+      // Far from view.
       clear();
-      void asked.current
-        ?.getPage(number)
-        .then((page) => page.cleanup())
-        .catch(() => undefined);
-      asked.current = undefined;
       return;
     }
     // Another PDF's text isn't this one's to select, though its drawing stays
     // until this one's is whole.
     if (drawnOf.current !== undefined && drawnOf.current !== pdf) text.current?.replaceChildren();
-    asked.current = pdf;
     let cancelled = false;
     let task: { cancel(): void } | undefined;
     let layer: TextLayer | undefined;
@@ -135,6 +128,8 @@ export function PageView({
       if (!container) return;
       const fresh = window.document.createElement("div");
       fresh.className = "textLayer";
+      const { TextLayer } = await pdfjs();
+      if (cancelled) return;
       layer = new TextLayer({
         textContentSource: page.streamTextContent({
           includeMarkedContent: true,
@@ -157,6 +152,19 @@ export function PageView({
       layer?.cancel();
     };
   }, [near, pdf, number, scale, most]);
+
+  // pdf.js keeps what it drew a page from, a scan's whole picture too, until
+  // it is told the page is done with: once it is far, or the window is closed.
+  // A drawing of it still under way, here or in another window, ends first.
+  useEffect(() => {
+    if (!near) return;
+    return () =>
+      void pdf.getPage(number).then(
+        (page) => page.cleanup(),
+        // The PDF is closed, and all its pages with it.
+        () => undefined,
+      );
+  }, [near, pdf, number]);
 
   return (
     <div

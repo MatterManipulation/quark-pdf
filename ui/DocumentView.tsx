@@ -186,8 +186,8 @@ function Workspace({
     ? doc.versions.find((version) => version.n === viewing.n - 1)
     : undefined;
   const fileUrl = (version: Readonly<Version>) => client.fileUrl(`${library.root}/${version.file}`);
-  const current = usePdf(fileUrl(viewing));
-  const previous = usePdf(before ? fileUrl(before) : undefined);
+  const current = usePdf(fileUrl(viewing), viewing.bytes);
+  const previous = usePdf(before ? fileUrl(before) : undefined, before?.bytes);
   // What was read for another link shows until this one's is, so there is no
   // blank flash between versions; but as a still picture, since it isn't the
   // version named: nothing on it is marked, selected or commented on.
@@ -254,13 +254,9 @@ function Workspace({
   const fit = hand
     ? fitScale(deskWidth, Math.max(widest, widestBefore))
     : fitScale(deskWidth - gutter * (before ? 3 : 2), widest + widestBefore);
-  const { zoom, scale, zoomTo, setZoom } = useZoom(desk, fit);
+  const { zoom, scale, zoomTo, setZoom } = useZoom(fit);
   const pinching = usePinch(desk, hand, { scale, fit, zoom: setZoom });
-  const read = usePageRead(desk, hand && drawn, {
-    pdf: currentPdf,
-    before: previousPdf,
-    width: measured,
-  });
+  const read = usePageRead(desk, hand && drawn);
 
   // The person has seen the latest once a page of it is drawn for them.
   const [pageDrawnOf, setPageDrawnOf] = useState<string>();

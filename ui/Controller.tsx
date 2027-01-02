@@ -22,7 +22,8 @@ function Drawing({ drawing, client }: { drawing: PageDrawing; client: QuarkClien
   const drawn = useCall(pagesService.drawn);
   const failed = useCall(pagesService.failed);
   const draw = useEffectEvent((signal: AbortSignal) => {
-    drawPages(client.fileUrl(drawing.file), drawing.pages, drawing.width, signal).then(
+    const { file, bytes, pages, width } = drawing;
+    drawPages(client.fileUrl(file), bytes, pages, width, signal).then(
       (images) => {
         if (!signal.aborted) void drawn.run({ drawing: drawing.id, images });
       },

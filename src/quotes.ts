@@ -10,13 +10,16 @@ export interface TextRun {
 
 /** The forms of a character a quote may be typed in: a ligature as its
  * letters, curly quotes and dashes as plain ones. */
-function fold(char: string): string {
-  return repairText(char)
+const foldChar = (char: string) =>
+  repairText(char)
     .normalize("NFKC")
     .replace(/[‘’‚‛′]/g, "'")
     .replace(/[“”„‟″]/g, '"')
     .replace(/[‐‑‒–—―−]/g, "-");
-}
+
+/** Text with each character folded on its own, so an accent a PDF places
+ * apart stays apart; plain ones are themselves, which keeps a long PDF quick. */
+const fold = (text: string) => text.replace(/\P{ASCII}/gu, foldChar);
 
 /** The text of the runs with every space taken out, and for each of its
  * characters, the run and the place in it that it came from. Spaces are
@@ -48,7 +51,8 @@ function widthOf(char: string): number {
   return 0.54;
 }
 
-const squeeze = (quote: string) => [...quote].map(fold).join("").replace(/\s+/g, "");
+/** Text as a quote is matched against it: folded, without its spaces. */
+export const squeeze = (text: string) => fold(text).replace(/\s+/g, "");
 
 /** Every place `needle` starts in `haystack`. */
 function starts(haystack: string, needle: string): number[] {

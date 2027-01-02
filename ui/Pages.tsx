@@ -1,6 +1,7 @@
 import { type CSSProperties, Fragment, type ReactNode, type RefObject } from "react";
 import type { LoadedPdf } from "./hooks.js";
 import { PageView } from "./PageView.js";
+import { useKeptPlace } from "./scrolling.js";
 
 /** A version as drawn: its number and its read PDF. */
 interface Side {
@@ -44,6 +45,7 @@ export function Pages({
   onCanvas,
   marks,
 }: PagesProps) {
+  useKeptPlace(root);
   const sizes = current.pdf.sizes;
   const beforeSizes = before?.pdf?.sizes ?? [];
   const pageCount = Math.max(sizes.length, beforeSizes.length);

@@ -67,7 +67,7 @@ function HeldPages({
   const seeing = useCall(pdfService.seen);
   const desk = useRef<HTMLDivElement>(null);
   const width = useWidth(desk);
-  const loaded = usePdf(url);
+  const loaded = usePdf(url, latest.bytes);
   // The version before shows as a still picture until this one is read, as in the window.
   const pdf = loaded.kind === "ready" ? loaded.value : loaded.last;
   const isCurrent = loaded.kind === "ready";

@@ -19,14 +19,16 @@ import { loadPdf, pageSizes, thumbnail } from "../ui/pdfjs.js";
 import { views } from "../ui/views.js";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-vi.mock("pdfjs-dist", () => ({
-  TextLayer: class {
-    constructor(private readonly given: { container: HTMLElement }) {}
-    async render() {
-      this.given.container.textContent = "Text of the page";
-    }
-    cancel() {}
-  },
+vi.mock("../ui/carried-pdfjs.js", () => ({
+  pdfjs: async () => ({
+    TextLayer: class {
+      constructor(private readonly given: { container: HTMLElement }) {}
+      async render() {
+        this.given.container.textContent = "Text of the page";
+      }
+      cancel() {}
+    },
+  }),
 }));
 vi.mock("../ui/pdfjs.js", () => ({
   drawPages: vi.fn(),
@@ -323,18 +325,27 @@ test("a second finger lets the box go: two fingers move the page", async () => {
   expect(sheet()).toBeNull();
 });
 
-test("a new version is read on from the same place on the same page", async () => {
-  // jsdom lays nothing out: each page is as tall as it says, under the one before.
-  let top = 0;
-  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
-    const pages = [...host.querySelectorAll<HTMLElement>(".pdf-page")];
-    const at = pages.indexOf(this as HTMLElement);
-    const tall = (page: HTMLElement) => Number.parseFloat(page.style.height);
-    const above = pages.slice(0, Math.max(0, at)).reduce((sum, page) => sum + tall(page), 0);
-    return at < 0
-      ? new DOMRect(0, 0, 360, 700)
-      : new DOMRect(0, above - top, 360, tall(pages[at] as HTMLElement));
+/** jsdom lays nothing out: each page is as tall as it says, under the one before. */
+function laidOut() {
+  const tall = (page: HTMLElement) => Number.parseFloat(page.style.height) || 0;
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    return tall(this);
   });
+  vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    const pages = [...host.querySelectorAll<HTMLElement>(".pdf-page")];
+    return pages
+      .slice(0, Math.max(0, pages.indexOf(this)))
+      .reduce((sum, each) => sum + tall(each), 0);
+  });
+}
+
+test("a new version is read on from the same place on the same page", async () => {
+  let top = 0;
+  laidOut();
   vi.mocked(pageSizes).mockResolvedValue(Array(3).fill({ width: 600, height: 600 }));
   const { port } = await inHand(documentPlace);
   Object.defineProperty(desk(), "scrollTop", {
@@ -490,11 +501,13 @@ test("covers are read for the rows near the screen, and none behind an open docu
       versions: first.versions.map((each) => ({ ...each, file: `documents/${id}/v1.pdf` })),
     })),
   };
-  const near = (rows: number) =>
-    act(async () => {
+  const near = async (rows: number) => {
+    await act(async () => {
       for (const { hear } of seen.filter(({ row }) => row.matches(".pdf-card")).slice(0, rows))
         hear(true);
     });
+    await settle();
+  };
   const read = () => vi.mocked(thumbnail).mock.calls.map(([url]) => url);
   vi.mocked(thumbnail).mockClear();
   await inHand((client) => <LibraryPlace client={client} params={{}} />, [], many);
