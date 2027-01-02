@@ -119,6 +119,8 @@
   z-index: 5;
   width: 24px;
   touch-action: none;
+  /* Held, an iPhone would select it, and with it words from another page. */
+  -webkit-user-select: none;
   user-select: none;
 }
 .pdf-desk:not([data-wider][data-tool="text"]) + .pdf-edge {
