@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.11.0
 
 - On a phone a document's pages are the screen, as wide as it is. A tap hides everything but the pages, and another or Back brings it back. Two fingers come closer, up to five times, and the page is sharp again once they lift.
 - On a phone the bar has the page you are on, Select text, Draw a box and Hand over, which is filled only when a comment is open. Select words or draw a box, and the comment is written in a sheet.
