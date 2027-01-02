@@ -348,7 +348,7 @@ function DocumentCard({
   onShape(shape: number): void;
   /** Whether its cover can be read here: the window's own computer's. */
   covered: boolean;
-  /** A document is open over it: no cover more is read. */
+  /** A document is open over it: no cover is read until it is left. */
   behind: boolean;
   shelves: RefObject<HTMLElement | null>;
   /** Why its Remove failed. */
@@ -366,13 +366,15 @@ function DocumentCard({
   // A cover reads its PDF: only a card near does, and one drawn keeps it. One
   // that couldn't be read is asked for again the next time its card is near.
   const card = useRef<HTMLLIElement>(null);
-  const near = useStayed(useNear(card, shelves, NEAR) && !behind, () =>
+  const near = useStayed(useNear(card, shelves, NEAR), () =>
     shelves.current?.scrollTop ? STAYED_MS : 0,
   );
-  const url =
+  const wanted =
     covered && (near || drawnShape) && latest
       ? client.fileUrl(`${root}/${latest.file}`)
       : undefined;
+  const [url, setUrl] = useState(wanted);
+  if (!behind && url !== wanted) setUrl(wanted);
   // The cover drawn last shows until the latest version's is.
   const cover = useAsset(url, (link) =>
     thumbnail(link, latest?.bytes ?? 0, hand ? SMALL_WIDTH : THUMB_WIDTH),

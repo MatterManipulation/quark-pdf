@@ -1,3 +1,4 @@
+import { useInHand } from "@matter/ui";
 import { type CSSProperties, Fragment, type ReactNode, type RefObject } from "react";
 import type { LoadedPdf } from "./hooks.js";
 import { PageView } from "./PageView.js";
@@ -45,7 +46,8 @@ export function Pages({
   onCanvas,
   marks,
 }: PagesProps) {
-  useKeptPlace(root);
+  // In the hand the version before is over each page, not beside it.
+  useKeptPlace(root, useInHand() && before !== undefined);
   const sizes = current.pdf.sizes;
   const beforeSizes = before?.pdf?.sizes ?? [];
   const pageCount = Math.max(sizes.length, beforeSizes.length);

@@ -3,7 +3,7 @@
 // come closer, and what is marked is commented on in a sheet and handed over
 // from the bar. pdf.js needs a canvas jsdom lacks: its pages are drawn by hand.
 import { testClient, testFrame, testPeers, testWindowPort } from "@matter/testing";
-import { act, type ReactNode, useRef } from "react";
+import { act, type ReactNode, useRef, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { Comment, Library } from "../src/model.js";
@@ -14,6 +14,7 @@ import { NoteDock } from "../ui/hand/NoteDock.js";
 import { pinchedTo, usePinch } from "../ui/hand/pinch.js";
 import { usePageRead } from "../ui/hand/reading.js";
 import { LibraryPlace } from "../ui/LibraryView.js";
+import { Pages } from "../ui/Pages.js";
 import { PageView } from "../ui/PageView.js";
 import { loadPdf, pageSizes, thumbnail } from "../ui/pdfjs.js";
 import { views } from "../ui/views.js";
@@ -367,6 +368,40 @@ test("a new version is read on from the same place on the same page", async () =
   expect(top).toBe(810);
 });
 
+test("compared, the place read in the version before stays as the phone is turned", async () => {
+  laidOut();
+  const pdf = { pdf: {} as never, sizes: Array(3).fill({ width: 600, height: 600 }) };
+  const desk = { current: null as HTMLDivElement | null };
+  const at = (scale: number) =>
+    act(async () =>
+      root.render(
+        testFrame({ hand: true }).wrap(
+          <div ref={desk}>
+            <Pages
+              before={{ n: 1, pdf }}
+              current={{ n: 2, pdf }}
+              scale={scale}
+              gutter={0}
+              root={desk}
+              selectable
+              changed={new Set()}
+              active={() => false}
+              onCanvas={() => undefined}
+              marks={() => null}
+            />
+          </div>,
+        ),
+      ),
+    );
+  await at(0.5);
+  if (!desk.current) throw new Error("No desk");
+  // Each page is 300 tall, the version before's over this one's: halfway down the second of them.
+  desk.current.scrollTop = 750;
+  await act(async () => desk.current?.dispatchEvent(new Event("scroll")));
+  await at(1);
+  expect(desk.current.scrollTop).toBe(1500);
+});
+
 test("a comment on its page is answered and resolved by words under it", async () => {
   const { port } = await inHand(documentPlace, [comment()]);
   expect(end.querySelector("textarea")).toBeNull();
@@ -536,6 +571,42 @@ test("covers are read for the rows near the screen, and none behind an open docu
   expect(read()).toEqual([]);
 });
 
+test("a new version's cover is read once the document open over the library is left", async () => {
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      constructor(private readonly said: (entries: { isIntersecting: boolean }[]) => void) {}
+      observe() {
+        this.said([{ isIntersecting: true }]);
+      }
+      disconnect() {}
+    },
+  );
+  vi.mocked(thumbnail).mockReset();
+  vi.mocked(thumbnail).mockResolvedValue("data:image/png;base64,AAAA");
+  const read = () => vi.mocked(thumbnail).mock.calls.map(([url]) => url.slice(-6));
+  let open: (behind: boolean) => void = () => undefined;
+  function Behind({ client }: { client: ReturnType<typeof testClient> }) {
+    const [behind, setBehind] = useState(false);
+    open = setBehind;
+    return <LibraryPlace client={client} params={{}} behind={behind} />;
+  }
+  const { port } = await inHand((client) => <Behind client={client} />);
+  const cover = host.querySelector("img");
+  Object.defineProperties(cover, { naturalWidth: { value: 3 }, naturalHeight: { value: 4 } });
+  await act(async () => cover?.dispatchEvent(new Event("load")));
+  expect(read()).toEqual(["v1.pdf"]);
+  await act(async () => open(true));
+  await act(async () => port.set(pdfService.state, libraryOf([], 2)));
+  await settle();
+  expect(read()).toEqual(["v1.pdf"]);
+  await act(async () => open(false));
+  await settle();
+  expect(read()).toEqual(["v1.pdf", "v2.pdf"]);
+  vi.mocked(thumbnail).mockReset();
+  vi.mocked(thumbnail).mockImplementation(() => new Promise(() => undefined));
+});
+
 test("a pinch stops at the width fitted and at five times it", () => {
   expect(pinchedTo(0.6, 2, 0.6)).toBe(1.2);
   expect(pinchedTo(0.6, 20, 0.6)).toBe(3);
@@ -581,28 +652,29 @@ test("the pages follow two fingers as a picture, and are laid out once they lift
 
 test("the page read is the first at the top and the last at the end, with every page in sight", async () => {
   let top = 0;
+  let pages = [1, 2, 3, 4];
+  let tall = 800;
   function Desk() {
     const ref = useRef<HTMLDivElement>(null);
     const read = usePageRead(ref, true);
     return (
       <div ref={ref} data-read={read}>
-        {[1, 2, 3, 4].map((page) => (
+        {pages.map((page) => (
           <div key={page} className="pdf-page" data-side="current" data-page={page} />
         ))}
       </div>
     );
   }
-  const layout = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
-    this: Element,
+  const asked = vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (
+    this: HTMLElement,
   ) {
-    const page = Number((this as HTMLElement).dataset.page ?? 0);
-    return page ? new DOMRect(0, (page - 1) * 200 - top, 360, 200) : new DOMRect(0, 0, 360, 700);
+    return (Number(this.dataset.page ?? 1) - 1) * 200;
   });
   await act(async () => root.render(<Desk />));
   const scroller = host.querySelector<HTMLElement>("[data-read], div > div");
   if (!scroller) throw new Error("No desk");
   Object.defineProperties(scroller, {
-    scrollHeight: { value: 800 },
+    scrollHeight: { get: () => tall },
     clientHeight: { value: 700 },
     scrollTop: { get: () => top },
   });
@@ -616,5 +688,11 @@ test("the page read is the first at the top and the last at the end, with every 
   };
   expect(await read(0)).toBe("1");
   expect(await read(100)).toBe("4");
-  layout.mockRestore();
+  // In a long one it is found without asking where each page is.
+  pages = Array.from({ length: 500 }, (_, index) => index + 1);
+  tall = 100_000;
+  await act(async () => root.render(<Desk />));
+  asked.mockClear();
+  expect(await read(40_000)).toBe("202");
+  expect(asked.mock.calls.length).toBeLessThan(20);
 });

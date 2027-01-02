@@ -2,10 +2,24 @@ import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef } from 
 import { boxesOf, type Comment, pageOf } from "../src/model.js";
 import { around } from "./marks.js";
 
+/** The last page on `desk` that starts at or above `y`: they are in order down it. */
+export function pageAt(desk: HTMLElement, y: number): HTMLElement | undefined {
+  const pages = desk.querySelectorAll<HTMLElement>('.pdf-page[data-side="current"]');
+  let [first, last] = [0, pages.length - 1];
+  while (first < last) {
+    const middle = Math.ceil((first + last) / 2);
+    if ((pages[middle]?.offsetTop ?? 0) <= y) first = middle;
+    else last = middle - 1;
+  }
+  return pages[first];
+}
+
 /** Keeps the place the person reads at the top of `desk` as its pages are laid
  * out anew: zoomed, fitted to another width, or with the version before beside
- * them. Called where they are drawn, so it sees each layout as it is made. */
-export function useKeptPlace(desk: RefObject<HTMLElement | null>) {
+ * them. Called where they are drawn, so it sees each layout as it is made.
+ * Where the version before is over each page (`stacked`), what comes after one
+ * is the next one's, and grows as it does. */
+export function useKeptPlace(desk: RefObject<HTMLElement | null>, stacked: boolean) {
   /** The page at the top, as it was laid out, and how far down it the top is:
    * a share of the page, which grows with it, then pixels of the room after it. */
   const place = useRef<{
@@ -22,15 +36,7 @@ export function useKeptPlace(desk: RefObject<HTMLElement | null>) {
       place.current = undefined;
       // At the very top it stays there, with what is above the first page in view.
       if (scroller.scrollTop <= 0) return;
-      const pages = scroller.querySelectorAll<HTMLElement>('.pdf-page[data-side="current"]');
-      // The last page that starts at or above the top: they are in order down the desk.
-      let [first, last] = [0, pages.length - 1];
-      while (first < last) {
-        const middle = Math.ceil((first + last) / 2);
-        if ((pages[middle]?.offsetTop ?? 0) <= scroller.scrollTop) first = middle;
-        else last = middle - 1;
-      }
-      const page = pages[first];
+      const page = pageAt(scroller, scroller.scrollTop);
       if (!page) return;
       const { offsetTop: top, offsetHeight: height } = page;
       const down = scroller.scrollTop - top;
@@ -46,8 +52,9 @@ export function useKeptPlace(desk: RefObject<HTMLElement | null>) {
     if (!was || !desk.current) return;
     const { offsetTop: top, offsetHeight: height } = was.page;
     if (!height || (top === was.top && height === was.height)) return;
-    place.current = { ...was, top, height };
-    desk.current.scrollTop = top + was.share * height + was.past;
+    const past = stacked ? (was.past * height) / was.height : was.past;
+    place.current = { ...was, top, height, past };
+    desk.current.scrollTop = top + was.share * height + past;
   });
 }
 
