@@ -1,3 +1,4 @@
+import { useInHand } from "@matter/ui";
 import type { TextLayer } from "pdfjs-dist";
 import {
   type CSSProperties,
@@ -11,10 +12,13 @@ import {
 import { pdfjs } from "./carried-pdfjs.js";
 import { useNear } from "./hooks.js";
 import type { PDFDocumentProxy } from "./pdfjs.js";
+import { textZoom } from "./text-zoom.js";
 
 /** The most pixels one page's canvas holds: past it, a sharper page costs
  * more memory than it shows. */
 const MAX_PIXELS = 16_000_000;
+/** The same on a phone, which has less memory for them. */
+const MAX_PIXELS_IN_HAND = 8_000_000;
 
 /**
  * One page: drawn on a canvas at the screen's resolution once it is near
@@ -31,6 +35,7 @@ export function PageView({
   scale,
   root,
   selectable,
+  paused = false,
   onCanvas,
   children,
   ...rest
@@ -41,17 +46,24 @@ export function PageView({
   scale: number;
   root: RefObject<HTMLElement | null>;
   selectable: boolean;
+  /** Under two fingers: what is drawn stays, and nothing more is. */
+  paused?: boolean;
   onCanvas?(number: number, canvas: HTMLCanvasElement | null): void;
   children?: ReactNode;
   "data-changed"?: boolean;
   "data-side"?: string;
   "data-active"?: boolean;
+  /** The version it is of, where the page says so. */
+  "data-version"?: string;
   title?: string;
 }) {
   const element = useRef<HTMLDivElement>(null);
   const drawing = useRef<HTMLDivElement>(null);
   const text = useRef<HTMLDivElement>(null);
-  const near = useNear(element, root);
+  const isNear = useNear(element, root);
+  const [near, setNear] = useState(isNear);
+  if (!paused && near !== isNear) setNear(isNear);
+  const most = useInHand() ? MAX_PIXELS_IN_HAND : MAX_PIXELS;
   /** Tells the page's owner of its canvas, as the owner is now. */
   const reported = useEffectEvent((canvas: HTMLCanvasElement | null) => onCanvas?.(number, canvas));
   /** The PDF whose drawing the canvas holds, while it holds one: for the
@@ -96,7 +108,7 @@ export function PageView({
       const viewport = page.getViewport({ scale });
       const ratio = Math.min(
         window.devicePixelRatio || 1,
-        Math.sqrt(MAX_PIXELS / (viewport.width * viewport.height)),
+        Math.sqrt(most / (viewport.width * viewport.height)),
       );
       const canvas = window.document.createElement("canvas");
       canvas.width = Math.floor(viewport.width * ratio);
@@ -117,6 +129,7 @@ export function PageView({
       if (!container) return;
       const fresh = window.document.createElement("div");
       fresh.className = "textLayer";
+      fresh.style.setProperty("--pdf-text-zoom", `${textZoom()}`);
       const { TextLayer } = await pdfjs();
       if (cancelled) return;
       layer = new TextLayer({
@@ -140,7 +153,7 @@ export function PageView({
       task?.cancel();
       layer?.cancel();
     };
-  }, [near, pdf, number, scale]);
+  }, [near, pdf, number, scale, most]);
 
   // pdf.js keeps what it drew a page from, a scan's whole picture too, until
   // it is told the page is done with: once it is far, or the window is closed.

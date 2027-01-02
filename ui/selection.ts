@@ -13,8 +13,9 @@ export interface Selected {
  * selection made with the pointer or grown with Shift and the arrows, kept to
  * the page it started on, and gone once the selection is empty, in another
  * window, or `of` is another version: what was selected there isn't this
- * one's to quote. */
-export function useSelection(desk: RefObject<HTMLDivElement | null>, of: string) {
+ * one's to quote. With `held`, one made as a phone makes it, by holding a word
+ * and dragging its handles, which no pointer says, is followed as it grows. */
+export function useSelection(desk: RefObject<HTMLDivElement | null>, of: string, held = false) {
   const [made, setMade] = useState<{ readonly of: string; readonly selected: Selected }>();
   const setSelection = useCallback(
     (selected: Selected | undefined) => setMade(selected && { of, selected }),
@@ -61,10 +62,11 @@ export function useSelection(desk: RefObject<HTMLDivElement | null>, of: string)
       const chosen = window.getSelection();
       if (!chosen || chosen.isCollapsed || !desk.current?.contains(chosen.anchorNode))
         setSelection(undefined);
+      else if (held) readSelection();
     };
     window.document.addEventListener("selectionchange", cleared);
     return () => window.document.removeEventListener("selectionchange", cleared);
-  }, [desk, setSelection]);
+  }, [desk, setSelection, held, readSelection]);
 
   return [made?.of === of ? made.selected : undefined, setSelection] as const;
 }

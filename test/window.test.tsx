@@ -39,6 +39,7 @@ vi.mock("@matter/ui", async (importActual) => ({
     collapsed: false,
     endPanelCollapsed: false,
     picked: () => void picks.push(1),
+    showList: () => {},
   }),
 }));
 vi.mock("../ui/pdfjs.js", () => ({

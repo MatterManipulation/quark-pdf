@@ -1,5 +1,16 @@
 # Changes
 
+## 0.11.0
+
+- On a phone a document's pages are the screen, as wide as it is. A tap hides everything but the pages, and another or Back brings it back. Two fingers come closer, up to five times, and the page is sharp again once they lift.
+- On a phone the bar has the page you are on, Select text, Draw a box and Hand over, which is filled only when a comment is open. Select words or draw a box, and the comment is written in a sheet.
+- On a phone a document's comments are the page beside it: tap one to go to its place, or reply, resolve or delete it under its words. A comment on the whole version is written in the bar there.
+- What you type on a phone isn't lost: a comment you leave with Back stays on its page, with the bar to go on with it, until you send it or press Cancel. A comment on the whole version stays about the version you began it on.
+- On a phone a new version opens at the place you were reading.
+- On a phone a swipe from the left edge leaves a long PDF too, also on a page you came closer to.
+- On an Android phone whose font size isn't the usual one, holding a word on a page marks that word, not one beside it.
+- The library on a phone is a row for each PDF with a small cover, and Open a PDF in the bar. Hold a row for its menu.
+
 ## 0.10.0
 
 - A long PDF shows its first page without waiting for the whole file, and the library its covers: only the parts shown are read. If the connection drops while you read, the page you scrolled to fills in soon after it is back. One of up to 30 MB goes on being read while it is open, and once all of it is, a lost connection takes nothing.

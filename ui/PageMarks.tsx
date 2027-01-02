@@ -42,6 +42,16 @@ export function PageMarks({
 }) {
   const layer = useRef<HTMLDivElement>(null);
   const [dragged, setDragged] = useState<{ from: { x: number; y: number }; box?: Box }>();
+  // A second finger, on this page or another, moves the pages: no box is being drawn.
+  const drawn = dragged !== undefined;
+  useEffect(() => {
+    if (!drawn) return;
+    const another = (event: PointerEvent) => {
+      if (!event.isPrimary) setDragged(undefined);
+    };
+    window.addEventListener("pointerdown", another, true);
+    return () => window.removeEventListener("pointerdown", another, true);
+  }, [drawn]);
   const height = useHeight(layer);
   const columns = columnsOf(threads, height ? PIN_PX / height : PIN_ROOM);
 
@@ -60,7 +70,8 @@ export function PageMarks({
       className="pdf-marks"
       data-drawing={drawing || undefined}
       onPointerDown={(event) => {
-        if (!drawing || event.button !== 0 || event.target !== layer.current) return;
+        if (!drawing || !event.isPrimary || event.button !== 0 || event.target !== layer.current)
+          return;
         const from = pointAt(event);
         if (!from) return;
         event.currentTarget.setPointerCapture(event.pointerId);

@@ -28,6 +28,8 @@ Open a PDF or drop one anywhere on the window, in the library or on an open docu
 
 Select text on a page and choose **Comment**, or add a comment on the whole version at the bottom of the sidebar. When your feedback is ready, hand it over: the button names the agent it goes to, the one that made the PDF, or Matter's agent for one you added. An agent outside Matter reads your comments only if it asks again, so Matter's agent is offered beside it.
 
+On a phone the pages are the screen: a tap hides the rest, and two fingers come closer. Hold a word to select text, or choose **Draw a box**, and write the comment in the sheet. Handing over is the round button in the bar, and the comments are the page beside.
+
 While an agent has the document, you see its changes once it finishes; **Stop waiting** takes it back.
 
 ![Riverside walk v1 open in PDF with two highlighted passages and two comments in the sidebar asking to allow 45 minutes and to note the steps near the bridge](screenshots/2-comments.png)

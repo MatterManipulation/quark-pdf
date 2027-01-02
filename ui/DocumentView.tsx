@@ -5,11 +5,21 @@ import {
   ListState,
   ProblemNotice,
   SidebarLayout,
+  useInHand,
+  useSidebar,
   useWindowKeys,
   type WindowActionList,
   WindowActions,
 } from "@matter/ui";
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type MouseEvent,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   type Library,
   type PdfDocument,
@@ -19,7 +29,13 @@ import {
 } from "../src/model.js";
 import { pdfService } from "../src/service.js";
 import { usePdfDrop } from "./dropping.js";
+import { begunAt, commentKey } from "./hand/drafts.js";
+import { HandDocument } from "./hand/HandDocument.js";
+import { PageEdge } from "./hand/PageEdge.js";
+import { usePinch } from "./hand/pinch.js";
+import { usePageRead } from "./hand/reading.js";
 import { usePdf, useWidth } from "./hooks.js";
+import { RemoveModal } from "./LibraryView.js";
 import { gutterFor, sidebarWidth } from "./layout.js";
 import { snapshot, themeColor } from "./marks.js";
 import { PageExtra, type Pending } from "./PageExtra.js";
@@ -42,13 +58,24 @@ export function DocumentPlace(props: Props) {
   // A PDF dropped here opens as a document of its own, as in the library.
   const dropping = usePdfDrop(props.client, (id) => navigate("review", { id }));
   const doc = library.documents.find((each) => each.id === params.id);
+  // Here, which outlasts the document its own act removes.
+  const removing = useCall(pdfService.remove);
+  const { showList } = useSidebar();
+  const leave = () => {
+    showList();
+    navigate("library", {});
+  };
+  const remove = async () => {
+    if ((await removing.run({ document: params.id })).ok) leave();
+  };
+  const hand = useInHand();
   // The window's tab, its title bar and agents read it as the document it shows.
   useWindowName(doc?.title);
   if (!doc)
     return (
       <ListState>
         That document is gone.{" "}
-        <Button size="sm" onClick={() => navigate("library", {})}>
+        <Button size="sm" onClick={leave}>
           All PDFs
         </Button>
       </ListState>
@@ -59,12 +86,16 @@ export function DocumentPlace(props: Props) {
     <Measured dropping={dropping}>
       {(room) => (
         <Workspace
+          // In the hand each document is opened from the library, never over another.
+          key={hand ? doc.id : "desk"}
           {...props}
           navigate={navigate}
           library={library}
           doc={doc}
           latest={latest}
           room={room}
+          remove={() => void remove()}
+          unremoved={removing.problem}
         />
       )}
     </Measured>
@@ -99,31 +130,57 @@ function Workspace({
   params,
   navigate,
   room,
+  remove,
+  unremoved,
 }: Props & {
   navigate: Navigate<typeof views>;
   library: Readonly<Library>;
   doc: Readonly<PdfDocument>;
   latest: Readonly<Version>;
   room: number;
+  /** Removes the document and goes to the library. */
+  remove(): void;
+  /** Why it couldn't be. */
+  unremoved: { message: string } | undefined;
 }) {
+  const hand = useInHand();
+  const { showEndPanel } = useSidebar();
   const commenting = useCall(pdfService.comment);
   const replying = useCall(pdfService.reply);
   const handing = useCall(pdfService.handOff);
   const takingBack = useCall(pdfService.takeBack);
   const following = useCall(pdfService.setFollowing);
   const seeing = useCall(pdfService.seen);
+  const [pending, setPending] = useState<Pending | undefined>(() => {
+    const kept = hand ? begunAt(commentKey(doc.id)) : undefined;
+    return kept?.anchor && kept.version !== undefined
+      ? { version: kept.version, anchor: kept.anchor }
+      : undefined;
+  });
+  /** In the hand: Back put its sheet away, to go on with. */
+  const [putBy, setPutBy] = useState(pending !== undefined);
+  const writing = pending !== undefined && !putBy;
+  const begin = useCallback(
+    (next: Pending) => {
+      // In the hand one begun stays until it is sent or cancelled: it opens to go on with.
+      setPending((now) => (hand && now && begunAt(commentKey(doc.id)) ? now : next));
+      setPutBy(false);
+    },
+    [hand, doc.id],
+  );
   const problem =
-    commenting.problem ??
-    replying.problem ??
+    // In the hand each is said where it is written.
+    (hand && writing ? undefined : commenting.problem) ??
+    (hand ? undefined : replying.problem) ??
     // An agent gone, once saved so, is said where Hand to is, with what to do instead.
     (handing.problem?.code === "AGENT_GONE" && doc.agent?.gone ? undefined : handing.problem) ??
     takingBack.problem ??
-    following.problem;
+    following.problem ??
+    unremoved;
 
-  const [pending, setPending] = useState<Pending>();
   // Following the latest, unless a version is asked for; a comment being
   // written holds its version, so a new one arriving doesn't take the page away.
-  const viewingNumber = params.version ?? pending?.version ?? latest.n;
+  const viewingNumber = params.version ?? (writing ? pending.version : undefined) ?? latest.n;
   const viewing = doc.versions.find((version) => version.n === viewingNumber) ?? latest;
   const comparing = params.compare === true;
   const before = comparing
@@ -143,10 +200,16 @@ function Workspace({
   const desk = useRef<HTMLDivElement>(null);
   /** The version shown, among every document's: what is selected, and what is drawn, is of one. */
   const shown = `${doc.id}/${viewing.n}`;
-  const [selection, setSelection] = useSelection(desk, shown);
+  const [selection, setSelection] = useSelection(desk, shown, hand);
   const measured = useWidth(desk);
   const deskWidth = measured ?? 800;
   const [tool, setTool] = useState<Tool>("text");
+  const [asksRemoval, setAsksRemoval] = useState(false);
+  /** The pages have a phone's whole screen, until a tap or Back. */
+  const [bare, setBare] = useState(false);
+  /** Words were selected as the finger came down: its tap only lets them go,
+   * and one that selects them, by holding, is no tap. */
+  const letsGo = useRef(false);
   const [selected, setSelected] = useState<string>();
   const canvases = useRef(new Map<number, HTMLCanvasElement>());
 
@@ -187,10 +250,17 @@ function Workspace({
     : 0;
   // Both sides read: what scrolling to a place needs.
   const drawn = Boolean(measured && isCurrent && (!before || previous.kind !== "loading"));
-  const gutter = gutterFor(deskWidth);
-  const { zoom, scale, zoomTo } = useZoom(
-    fitScale(deskWidth - gutter * (before ? 3 : 2), widest + widestBefore),
-  );
+  // In the hand a page is as wide as the screen, and the version before is over it.
+  const gutter = hand ? 0 : gutterFor(deskWidth);
+  const fit = hand
+    ? fitScale(deskWidth, Math.max(widest, widestBefore))
+    : fitScale(deskWidth - gutter * (before ? 3 : 2), widest + widestBefore);
+  const { zoom, scale, zoomTo, setZoom } = useZoom(fit);
+  // In the hand they then scroll across: come closer to, or too wide for the least fit. Less than a
+  // pixel over is the fit's own rounding.
+  const wider = Math.max(widest, widestBefore) * scale >= deskWidth + 1;
+  const pinching = usePinch(desk, hand, { scale, fit, zoom: setZoom });
+  const read = usePageRead(desk, hand && drawn);
 
   // The person has seen the latest once a page of it is drawn for them.
   const [pageDrawnOf, setPageDrawnOf] = useState<string>();
@@ -205,14 +275,17 @@ function Workspace({
     (n: number | undefined, compare = comparing) => {
       setSelection(undefined);
       // A comment being written is about the page it was started on.
-      if ((n ?? latest.n) !== viewing.n) setPending(undefined);
+      if ((n ?? latest.n) !== viewing.n) {
+        if (hand) setPutBy(true);
+        else setPending(undefined);
+      }
       navigate("review", {
         id: doc.id,
         ...(n !== undefined && n !== latest.n ? { version: n } : {}),
         ...(compare ? { compare } : {}),
       });
     },
-    [navigate, latest.n, doc.id, comparing, viewing.n, setSelection],
+    [navigate, latest.n, doc.id, comparing, viewing.n, setSelection, hand],
   );
   // Comparing is the window's own action, in its header beside the title.
   const headerActions = useMemo<WindowActionList | undefined>(
@@ -250,7 +323,7 @@ function Workspace({
 
   const startComment = useCallback(() => {
     if (!selection) return;
-    setPending({
+    begin({
       version: viewing.n,
       anchor: {
         kind: "text",
@@ -261,12 +334,24 @@ function Workspace({
     });
     setSelection(undefined);
     window.getSelection()?.removeAllRanges();
-  }, [selection, viewing.n, setSelection]);
+  }, [selection, viewing.n, setSelection, begin]);
+
+  /** The comment being written is sent or let go; a finger scrolls again after a box. */
+  const putDown = () => {
+    setPending(undefined);
+    if (hand) setTool("text");
+  };
+  /** Its place is left without a word on what becomes of it: in the hand what is written is kept. */
+  const leave = () => {
+    if (!hand || !begunAt(commentKey(doc.id))) return putDown();
+    setPutBy(true);
+    setTool("text");
+  };
 
   // Keys pressed in this window only: C comments on the selection, Escape lets go.
   useWindowKeys((event) => {
     if (event.key === "Escape") {
-      if (pending) setPending(undefined);
+      if (writing) leave();
       else if (selection) window.getSelection()?.removeAllRanges();
       else setSelected(undefined);
     } else if (
@@ -286,7 +371,7 @@ function Workspace({
     const page = pageOf(pending.anchor);
     const canvas = page !== undefined ? canvases.current.get(page) : undefined;
     const picture =
-      canvas && desk.current
+      canvas && desk.current && pending.version === viewing.n
         ? snapshot(canvas, pending.anchor, themeColor(desk.current, "--matter-accent"))
         : undefined;
     const made = await commenting.run({
@@ -298,12 +383,12 @@ function Workspace({
     });
     if (!made.ok) return false;
     // Not selected for the person: a thread's Reply box is theirs to open.
-    setPending(undefined);
+    putDown();
     return true;
   };
 
   const changed = new Set(viewing.changed ?? []);
-  const pendingPage = pending ? pageOf(pending.anchor) : undefined;
+  const pendingPage = pending?.version === viewing.n ? pageOf(pending.anchor) : undefined;
 
   const sidebar = (
     <Threads
@@ -314,6 +399,7 @@ function Workspace({
       numbers={numbers}
       selected={selected}
       busy={commenting.busy || replying.busy}
+      unreplied={hand ? replying.problem : undefined}
       switching={following.busy}
       actions={{
         select,
@@ -336,6 +422,150 @@ function Workspace({
     />
   );
 
+  const asked = comments.some((comment) => comment.status === "open");
+  const chooseTool = (value: Tool) => {
+    setTool(value);
+    setSelection(undefined);
+  };
+  const said = problem && <ProblemNotice className="pdf-problem" problem={problem} />;
+  const pages = (
+    <div
+      ref={desk}
+      className="pdf-desk"
+      data-tool={tool}
+      data-wider={wider || undefined}
+      {...(hand
+        ? {
+            onPointerDown: () => {
+              letsGo.current = selection !== undefined;
+            },
+            // A tap on the page, and not on a pin: the pages alone, and back.
+            onClick: (event: MouseEvent) => {
+              const onControl = (event.target as Element).closest("button") !== null;
+              if (tool === "text" && !letsGo.current && !selection && !onControl) setBare(!bare);
+            },
+          }
+        : {})}
+    >
+      {current.kind === "failed" ? (
+        <ListState className="pdf-desk-state" tone="danger">
+          {current.problem.message}
+        </ListState>
+      ) : !currentPdf || measured === undefined ? (
+        <ListState className="pdf-desk-state" tone="loading">
+          Opening v{viewing.n}…
+        </ListState>
+      ) : (
+        <Pages
+          before={
+            before && {
+              n: before.n,
+              pdf: previousPdf,
+              ...(previous.kind === "failed" ? { problem: previous.problem.message } : {}),
+            }
+          }
+          current={{ n: viewing.n, pdf: currentPdf }}
+          scale={scale}
+          gutter={gutter}
+          root={desk}
+          selectable={isCurrent && tool === "text"}
+          paused={pinching}
+          changed={isCurrent ? changed : unchanged}
+          active={(page) => isCurrent && (pendingPage === page || selection?.page === page)}
+          onCanvas={(number, canvas) => {
+            if (canvas) canvases.current.set(number, canvas);
+            else canvases.current.delete(number);
+            // A page draws the PDF it was given: the named version's, once that is read.
+            if (canvas && isCurrent) setPageDrawnOf(shown);
+          }}
+          marks={(page) =>
+            isCurrent && (
+              <PageMarks
+                page={page}
+                threads={marksOn(page)}
+                pending={pendingPage === page ? pending?.anchor : undefined}
+                selected={selected}
+                drawing={tool === "area" && !writing}
+                onSelect={(id) => {
+                  select(id);
+                  if (hand) showEndPanel();
+                }}
+                onArea={(at, box) =>
+                  begin({ version: viewing.n, anchor: { kind: "area", page: at, box } })
+                }
+                extra={
+                  !hand && (
+                    <PageExtra
+                      page={page}
+                      pending={pending}
+                      selection={selection}
+                      busy={commenting.busy}
+                      onSubmit={submit}
+                      onCancel={() => setPending(undefined)}
+                      onComment={startComment}
+                    />
+                  )
+                }
+              />
+            )
+          }
+        />
+      )}
+    </div>
+  );
+
+  if (hand)
+    return (
+      <HandDocument
+        doc={doc}
+        viewing={viewing.n}
+        page={read}
+        pages={sizes.length}
+        tool={tool}
+        onTool={chooseTool}
+        selection={selection}
+        pending={writing ? pending : undefined}
+        begun={pending && !writing ? begunAt(commentKey(doc.id))?.words : undefined}
+        unkept={commenting.problem}
+        busy={commenting.busy}
+        asked={asked}
+        handing={handing.busy}
+        comparing={comparing}
+        zoomed={zoom !== "fit"}
+        bare={bare && tool === "text" && !selection && !writing}
+        threads={sidebar}
+        acts={{
+          show: () => setBare(false),
+          comment: startComment,
+          submit,
+          cancel: putDown,
+          leave,
+          resume: () => setPutBy(false),
+          hand: (choice) => void handing.run({ document: doc.id, ...choice }),
+          takeBack: () => void takingBack.run({ document: doc.id }),
+          goToVersion,
+          zoom: zoomTo,
+          remove: () => setAsksRemoval(true),
+        }}
+      >
+        <div className="pdf-doc">
+          {said}
+          {pages}
+          <PageEdge desk={desk} />
+        </div>
+        {asksRemoval && (
+          <RemoveModal
+            title={doc.title}
+            onCancel={() => setAsksRemoval(false)}
+            onConfirm={() => {
+              setAsksRemoval(false);
+              remove();
+            }}
+          />
+        )}
+      </HandDocument>
+    );
+
   return (
     <SidebarLayout width={sidebarWidth(room)} sidebar={sidebar}>
       {headerActions && <WindowActions actions={headerActions} />}
@@ -345,78 +575,16 @@ function Workspace({
           viewing={viewing.n}
           onVersion={goToVersion}
           tool={tool}
-          onTool={(value) => {
-            setTool(value);
-            setSelection(undefined);
-          }}
+          onTool={chooseTool}
           zoom={zoom}
           scale={scale}
           onZoom={zoomTo}
           handing={handing.busy}
-          asked={comments.some((comment) => comment.status === "open")}
+          asked={asked}
           onHand={(choice) => void handing.run({ document: doc.id, ...choice })}
         />
-        {problem && <ProblemNotice className="pdf-problem" problem={problem} />}
-        <div ref={desk} className="pdf-desk" data-tool={tool}>
-          {current.kind === "failed" ? (
-            <ListState className="pdf-desk-state" tone="danger">
-              {current.problem.message}
-            </ListState>
-          ) : !currentPdf || measured === undefined ? (
-            <ListState className="pdf-desk-state" tone="loading">
-              Opening v{viewing.n}…
-            </ListState>
-          ) : (
-            <Pages
-              before={
-                before && {
-                  n: before.n,
-                  pdf: previousPdf,
-                  ...(previous.kind === "failed" ? { problem: previous.problem.message } : {}),
-                }
-              }
-              current={{ n: viewing.n, pdf: currentPdf }}
-              scale={scale}
-              gutter={gutter}
-              root={desk}
-              selectable={isCurrent && tool === "text"}
-              changed={isCurrent ? changed : unchanged}
-              active={(page) => isCurrent && (pendingPage === page || selection?.page === page)}
-              onCanvas={(number, canvas) => {
-                if (canvas) canvases.current.set(number, canvas);
-                else canvases.current.delete(number);
-                // A page draws the PDF it was given: the named version's, once that is read.
-                if (canvas && isCurrent) setPageDrawnOf(shown);
-              }}
-              marks={(page) =>
-                isCurrent && (
-                  <PageMarks
-                    page={page}
-                    threads={marksOn(page)}
-                    pending={pendingPage === page ? pending?.anchor : undefined}
-                    selected={selected}
-                    drawing={tool === "area" && !pending}
-                    onSelect={select}
-                    onArea={(at, box) =>
-                      setPending({ version: viewing.n, anchor: { kind: "area", page: at, box } })
-                    }
-                    extra={
-                      <PageExtra
-                        page={page}
-                        pending={pending}
-                        selection={selection}
-                        busy={commenting.busy}
-                        onSubmit={submit}
-                        onCancel={() => setPending(undefined)}
-                        onComment={startComment}
-                      />
-                    }
-                  />
-                )
-              }
-            />
-          )}
-        </div>
+        {said}
+        {pages}
       </div>
     </SidebarLayout>
   );

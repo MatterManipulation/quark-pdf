@@ -22,5 +22,5 @@ export function useZoom(fit: number) {
           ? (ZOOMS.find((value) => value > scale + 0.001) ?? scale)
           : ([...ZOOMS].reverse().find((value) => value < scale - 0.001) ?? scale),
     );
-  return { zoom, scale, zoomTo };
+  return { zoom, scale, zoomTo, setZoom };
 }

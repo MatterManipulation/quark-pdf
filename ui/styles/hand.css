@@ -1,0 +1,229 @@
+/* PDF in the hand (`useInHand`): the pages are the screen. */
+
+/* ━━ The library: a row for each, its cover small ━━ */
+[data-hand] :scope .pdf-computers {
+  --matter-computer-inset: var(--matter-gutter);
+  padding-bottom: 8px;
+}
+[data-hand] :scope .pdf-cards {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  gap: 0;
+  padding: 4px 0;
+}
+[data-hand] :scope .pdf-card {
+  width: 100%;
+}
+[data-hand] :scope .pdf-card-open {
+  grid-template-columns: 44px minmax(0, 1fr);
+  grid-template-rows: 1fr auto auto 1fr;
+  gap: 0 14px;
+  min-height: var(--matter-row-tall);
+  padding: 8px var(--matter-gutter);
+}
+[data-hand] :scope .pdf-card-open:active {
+  background: var(--matter-press);
+}
+/* One box for every cover, whatever its page's shape: the page is fitted in it. */
+[data-hand] :scope .pdf-thumb {
+  display: grid;
+  grid-row: 1 / -1;
+  align-self: center;
+  place-items: center;
+  height: 58px;
+  margin: 0;
+}
+[data-hand] :scope .pdf-thumb .pdf-paper {
+  width: min(44px, 58px * var(--pdf-shape, 0.773));
+  height: auto;
+  aspect-ratio: var(--pdf-shape, 0.773);
+  transform: none;
+}
+[data-hand] :scope .pdf-card-title {
+  grid-row: 2;
+  display: block;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--matter-size-body);
+  font-weight: 500;
+}
+[data-hand] :scope .pdf-card-details {
+  grid-row: 3;
+}
+[data-hand] :scope :is(.pdf-card-meta, .pdf-card-state) {
+  font-size: var(--matter-size-small);
+  font-weight: 400;
+}
+[data-hand] :scope .pdf-shelf-empty {
+  padding: 12px var(--matter-gutter);
+  font-size: var(--matter-size-body);
+  line-height: 1.45;
+}
+
+/* ━━ A document: its pages under the head and the bar (`useFullPage`) ━━ */
+[data-hand] :scope .pdf-desk {
+  scroll-padding-top: var(--matter-head-room);
+  /* `useKeptPlace` keeps the place: the browser's own way moves it as the version before goes. */
+  overflow-anchor: none;
+  background: none;
+  scrollbar-width: none;
+}
+[data-hand] :scope .pdf-desk > .pdf-desk-state {
+  box-sizing: border-box;
+  padding: calc(var(--matter-head-room) + 16px) var(--matter-gutter) var(--matter-bar-room);
+}
+[data-hand] :scope .pdf-pages {
+  width: max-content;
+  min-width: 100%;
+  gap: 8px;
+  padding: var(--matter-head-room) 0 var(--matter-bar-room);
+  transform-origin: 0 0;
+}
+[data-hand] :scope .pdf-pages[data-compare] {
+  grid-template-columns: auto;
+}
+[data-hand] :scope .pdf-column-label {
+  display: none;
+}
+[data-hand] :scope .pdf-page {
+  border-radius: 0;
+  box-shadow: none;
+}
+/* The bar counts the pages; compared, each says which version it is of. */
+[data-hand] :scope .pdf-page::after {
+  content: none;
+}
+[data-hand] :scope .pdf-pages[data-compare] .pdf-page::after {
+  content: attr(data-version);
+  inset: 8px auto auto 8px;
+  padding: 2px 8px;
+  border-radius: var(--matter-radius-pill);
+  background: var(--matter-raised);
+  color: var(--matter-text);
+  font-size: var(--matter-size-caption);
+}
+[data-hand] :scope .pdf-page[data-changed]::before {
+  left: 0;
+}
+/* A finger across is Matter's, for Back: the browser would take it for a scroll first. Pages no
+   wider than the screen need none across; wider ones do, and only their edge is kept for it
+   (`PageEdge`), as wide as Matter takes a finger for Back (`EDGE` in its edge-drag.ts), which it
+   tells no quark. */
+[data-hand] :scope .pdf-desk:not([data-wider]) {
+  touch-action: pan-y;
+}
+.pdf-edge {
+  position: absolute;
+  inset: 0 auto 0 0;
+  /* Over the page marked or selected on too, which is raised (`data-active`). */
+  z-index: 5;
+  width: 24px;
+  touch-action: none;
+  /* Held, an iPhone would select it, and with it words from another page. */
+  -webkit-user-select: none;
+  user-select: none;
+}
+.pdf-desk:not([data-wider][data-tool="text"]) + .pdf-edge {
+  pointer-events: none;
+}
+/* A box is drawn by one finger; two still move the pages. */
+[data-hand] :scope .pdf-marks[data-drawing] {
+  touch-action: none;
+}
+[data-hand] :scope .pdf-doc > .pdf-problem {
+  position: absolute;
+  inset: var(--matter-head-room) 0 auto;
+  z-index: 2;
+}
+.pdf-hand-bar {
+  display: contents;
+}
+
+/* ━━ The comments, the page beside: one scroll, at a hand's sizes ━━ */
+[data-hand] :scope .pdf-side {
+  height: auto;
+  font-size: var(--matter-size-small);
+}
+[data-hand] :scope .pdf-thread-scroll {
+  overflow: visible;
+  padding: 8px 0;
+}
+[data-hand] :scope :is(.pdf-version-card, .pdf-side-foot) {
+  padding-inline: var(--matter-gutter);
+}
+[data-hand] :scope .pdf-thread {
+  padding: 12px var(--matter-gutter);
+  border: 0;
+  border-radius: 0;
+}
+[data-hand] :scope .pdf-thread[data-selected] {
+  background: none;
+  box-shadow: none;
+}
+[data-hand] :scope :is(.pdf-said, .pdf-version-note) {
+  font-size: var(--matter-size-body);
+}
+[data-hand]
+  :scope
+  :is(
+    .pdf-quote,
+    .pdf-meta,
+    .pdf-thread-where,
+    .pdf-changed,
+    .pdf-older,
+    .pdf-handoff,
+    .pdf-resolved-toggle,
+    .pdf-follow
+  ) {
+  font-size: var(--matter-size-small);
+}
+[data-hand] :scope .pdf-page-chip {
+  min-width: var(--matter-target);
+  min-height: 32px;
+  font-size: var(--matter-size-caption);
+}
+[data-hand] :scope .pdf-empty-threads {
+  padding: 12px var(--matter-gutter);
+  font-size: var(--matter-size-body);
+  text-align: left;
+}
+/* What can be done with a thread: quiet words, each a target of its full height. */
+[data-hand] :scope .pdf-thread-acts {
+  display: flex;
+  gap: 20px;
+  margin-block: -6px -12px;
+}
+[data-hand] :scope .pdf-thread-acts > button {
+  min-width: 0;
+  min-height: var(--matter-target);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--matter-text-secondary);
+  font-size: var(--matter-size-small);
+}
+[data-hand] :scope .pdf-side-foot {
+  padding-top: 12px;
+}
+[data-hand] :scope .pdf-follow {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+}
+[data-hand] :scope .pdf-follow-switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+  font-size: var(--matter-size-body);
+}
+[data-hand] :scope .pdf-follow-file {
+  flex: none;
+}
+/* The version a note was begun on, while another is shown. */
+.pdf-note-on {
+  flex: none;
+  padding-inline: 13px 0;
+  color: var(--matter-text-secondary);
+}
