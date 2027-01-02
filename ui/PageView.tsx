@@ -12,6 +12,7 @@ import {
 import { pdfjs } from "./carried-pdfjs.js";
 import { useNear } from "./hooks.js";
 import type { PDFDocumentProxy } from "./pdfjs.js";
+import { textZoom } from "./text-zoom.js";
 
 /** The most pixels one page's canvas holds: past it, a sharper page costs
  * more memory than it shows. */
@@ -128,6 +129,7 @@ export function PageView({
       if (!container) return;
       const fresh = window.document.createElement("div");
       fresh.className = "textLayer";
+      fresh.style.setProperty("--pdf-text-zoom", `${textZoom()}`);
       const { TextLayer } = await pdfjs();
       if (cancelled) return;
       layer = new TextLayer({
