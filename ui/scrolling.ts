@@ -2,9 +2,12 @@ import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef } from 
 import { boxesOf, type Comment, pageOf } from "../src/model.js";
 import { around } from "./marks.js";
 
-/** The last page on `desk` that starts at or above `y`: they are in order down it. */
-export function pageAt(desk: HTMLElement, y: number): HTMLElement | undefined {
-  const pages = desk.querySelectorAll<HTMLElement>('.pdf-page[data-side="current"]');
+const CURRENT = '.pdf-page[data-side="current"]';
+
+/** The last page on `desk` that starts at or above `y`: they are in order down
+ * it, those of the version before too where they are over this one's (`stacked`). */
+export function pageAt(desk: HTMLElement, y: number, stacked: boolean): HTMLElement | undefined {
+  const pages = desk.querySelectorAll<HTMLElement>(stacked ? ".pdf-page" : CURRENT);
   let [first, last] = [0, pages.length - 1];
   while (first < last) {
     const middle = Math.ceil((first + last) / 2);
@@ -17,8 +20,8 @@ export function pageAt(desk: HTMLElement, y: number): HTMLElement | undefined {
 /** Keeps the place the person reads at the top of `desk` as its pages are laid
  * out anew: zoomed, fitted to another width, or with the version before beside
  * them. Called where they are drawn, so it sees each layout as it is made.
- * Where the version before is over each page (`stacked`), what comes after one
- * is the next one's, and grows as it does. */
+ * A page of the version before, read where it is over this one's (`stacked`),
+ * leaves its place to that one as it goes. */
 export function useKeptPlace(desk: RefObject<HTMLElement | null>, stacked: boolean) {
   /** The page at the top, as it was laid out, and how far down it the top is:
    * a share of the page, which grows with it, then pixels of the room after it. */
@@ -36,7 +39,7 @@ export function useKeptPlace(desk: RefObject<HTMLElement | null>, stacked: boole
       place.current = undefined;
       // At the very top it stays there, with what is above the first page in view.
       if (scroller.scrollTop <= 0) return;
-      const page = pageAt(scroller, scroller.scrollTop);
+      const page = pageAt(scroller, scroller.scrollTop, stacked);
       if (!page) return;
       const { offsetTop: top, offsetHeight: height } = page;
       const down = scroller.scrollTop - top;
@@ -46,15 +49,18 @@ export function useKeptPlace(desk: RefObject<HTMLElement | null>, stacked: boole
     read();
     scroller.addEventListener("scroll", read, { passive: true });
     return () => scroller.removeEventListener("scroll", read);
-  }, [desk]);
+  }, [desk, stacked]);
   useLayoutEffect(() => {
     const was = place.current;
     if (!was || !desk.current) return;
-    const { offsetTop: top, offsetHeight: height } = was.page;
+    const page = was.page.isConnected
+      ? was.page
+      : desk.current.querySelector<HTMLElement>(`${CURRENT}[data-page="${was.page.dataset.page}"]`);
+    if (!page) return;
+    const { offsetTop: top, offsetHeight: height } = page;
     if (!height || (top === was.top && height === was.height)) return;
-    const past = stacked ? (was.past * height) / was.height : was.past;
-    place.current = { ...was, top, height, past };
-    desk.current.scrollTop = top + was.share * height + past;
+    place.current = { ...was, page, top, height };
+    desk.current.scrollTop = top + was.share * height + was.past;
   });
 }
 

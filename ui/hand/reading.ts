@@ -16,7 +16,7 @@ export function usePageRead(desk: RefObject<HTMLElement | null>, drawn: boolean)
         const rest = scrollHeight - clientHeight;
         // The eye's line goes down the screen as the pages go by.
         const line = scrollTop + clientHeight * (rest > 0 ? scrollTop / rest : 0);
-        const at = pageAt(scroller, line);
+        const at = pageAt(scroller, line, true);
         if (at) setRead(Number(at.dataset.page));
       });
     };

@@ -63,6 +63,8 @@
 /* ━━ A document: its pages under the head and the bar (`useFullPage`) ━━ */
 [data-hand] :scope .pdf-desk {
   scroll-padding-top: var(--matter-head-room);
+  /* `useKeptPlace` keeps the place: the browser's own way moves it as the version before goes. */
+  overflow-anchor: none;
   background: none;
   scrollbar-width: none;
 }

@@ -368,38 +368,71 @@ test("a new version is read on from the same place on the same page", async () =
   expect(top).toBe(810);
 });
 
+/** Three pages 600 tall at their full size, those of the version before over them while `compared`. */
+function Stacked({ scale = 0.5, compared = true }: { scale?: number; compared?: boolean }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const pdf = { pdf: {} as never, sizes: Array(3).fill({ width: 600, height: 600 }) };
+  return (
+    <div ref={ref} className="pdf-desk" data-read={usePageRead(ref, true)}>
+      <Pages
+        before={compared ? { n: 1, pdf } : undefined}
+        current={{ n: 2, pdf }}
+        scale={scale}
+        gutter={0}
+        root={ref}
+        selectable
+        changed={new Set()}
+        active={() => false}
+        onCanvas={() => undefined}
+        marks={() => null}
+      />
+    </div>
+  );
+}
+const stacked = (given: Parameters<typeof Stacked>[0] = {}) =>
+  act(async () => root.render(testFrame({ hand: true }).wrap(<Stacked {...given} />)));
+const scrollTo = (top: number) =>
+  act(async () => {
+    const at = desk();
+    if (!at) throw new Error("No desk");
+    at.scrollTop = top;
+    at.dispatchEvent(new Event("scroll"));
+    await new Promise(requestAnimationFrame);
+  });
+
 test("compared, the place read in the version before stays as the phone is turned", async () => {
   laidOut();
-  const pdf = { pdf: {} as never, sizes: Array(3).fill({ width: 600, height: 600 }) };
-  const desk = { current: null as HTMLDivElement | null };
-  const at = (scale: number) =>
-    act(async () =>
-      root.render(
-        testFrame({ hand: true }).wrap(
-          <div ref={desk}>
-            <Pages
-              before={{ n: 1, pdf }}
-              current={{ n: 2, pdf }}
-              scale={scale}
-              gutter={0}
-              root={desk}
-              selectable
-              changed={new Set()}
-              active={() => false}
-              onCanvas={() => undefined}
-              marks={() => null}
-            />
-          </div>,
-        ),
-      ),
-    );
-  await at(0.5);
-  if (!desk.current) throw new Error("No desk");
-  // Each page is 300 tall, the version before's over this one's: halfway down the second of them.
-  desk.current.scrollTop = 750;
-  await act(async () => desk.current?.dispatchEvent(new Event("scroll")));
-  await at(1);
-  expect(desk.current.scrollTop).toBe(1500);
+  await stacked();
+  // Each page is 300 tall: halfway down the second of the version before.
+  await scrollTo(750);
+  await stacked({ scale: 1 });
+  expect(desk()?.scrollTop).toBe(1500);
+});
+
+test.each([
+  ["the version before's first page", 150, 150],
+  ["the version before's second", 750, 450],
+  ["this version's second", 1050, 450],
+])("Compare turned off on %s leaves the same place of that page", async (_, from, to) => {
+  laidOut();
+  await stacked();
+  await scrollTo(from);
+  await stacked({ compared: false });
+  expect(desk()?.scrollTop).toBe(to);
+});
+
+test("compared, a page of the version before counts as the page it is over", async () => {
+  laidOut();
+  await stacked();
+  for (const [top, page] of [
+    [10, "1"],
+    [310, "1"],
+    [610, "2"],
+    [910, "2"],
+  ] as const) {
+    await scrollTo(top);
+    expect(desk()?.dataset.read).toBe(page);
+  }
 });
 
 test("a comment on its page is answered and resolved by words under it", async () => {
