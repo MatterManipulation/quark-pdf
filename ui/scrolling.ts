@@ -24,7 +24,7 @@ export function pageAt(desk: HTMLElement, y: number, stacked: boolean): HTMLElem
  * leaves its place to that one as it goes. */
 export function useKeptPlace(desk: RefObject<HTMLElement | null>, stacked: boolean) {
   /** The page at the top, as it was laid out, and how far down it the top is:
-   * a share of the page, which grows with it, then pixels of the room after it. */
+   * a share of the page, which grows with it, then pixels: the room after it, less the head. */
   const place = useRef<{
     page: HTMLElement;
     top: number;
@@ -39,12 +39,15 @@ export function useKeptPlace(desk: RefObject<HTMLElement | null>, stacked: boole
       place.current = undefined;
       // At the very top it stays there, with what is above the first page in view.
       if (scroller.scrollTop <= 0) return;
-      const page = pageAt(scroller, scroller.scrollTop, stacked);
+      // In the hand the first line seen is under the head, whose room the desk names.
+      const over = Number.parseFloat(getComputedStyle(scroller).scrollPaddingTop) || 0;
+      const line = scroller.scrollTop + over;
+      const page = pageAt(scroller, line, stacked);
       if (!page) return;
       const { offsetTop: top, offsetHeight: height } = page;
-      const down = scroller.scrollTop - top;
+      const down = line - top;
       const within = Math.min(height, Math.max(0, down));
-      place.current = { page, top, height, share: within / height, past: down - within };
+      place.current = { page, top, height, share: within / height, past: down - within - over };
     };
     read();
     scroller.addEventListener("scroll", read, { passive: true });

@@ -326,8 +326,9 @@ test("a second finger lets the box go: two fingers move the page", async () => {
   expect(sheet()).toBeNull();
 });
 
-/** jsdom lays nothing out: each page is as tall as it says, under the one before. */
-function laidOut() {
+/** jsdom lays nothing out: each page is as tall as it says, under the one before,
+ * the first under a head `head` tall that lies over them. */
+function laidOut(head = 0) {
   const tall = (page: HTMLElement) => Number.parseFloat(page.style.height) || 0;
   vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (
     this: HTMLElement,
@@ -340,7 +341,7 @@ function laidOut() {
     const pages = [...host.querySelectorAll<HTMLElement>(".pdf-page")];
     return pages
       .slice(0, Math.max(0, pages.indexOf(this)))
-      .reduce((sum, each) => sum + tall(each), 0);
+      .reduce((sum, each) => sum + tall(each), head);
   });
 }
 
@@ -369,11 +370,24 @@ test("a new version is read on from the same place on the same page", async () =
 });
 
 /** Three pages 600 tall at their full size, those of the version before over them while `compared`. */
-function Stacked({ scale = 0.5, compared = true }: { scale?: number; compared?: boolean }) {
+function Stacked({
+  scale = 0.5,
+  compared = true,
+  head = 0,
+}: {
+  scale?: number;
+  compared?: boolean;
+  head?: number;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   const pdf = { pdf: {} as never, sizes: Array(3).fill({ width: 600, height: 600 }) };
   return (
-    <div ref={ref} className="pdf-desk" data-read={usePageRead(ref, true)}>
+    <div
+      ref={ref}
+      className="pdf-desk"
+      style={{ scrollPaddingTop: head }}
+      data-read={usePageRead(ref, true)}
+    >
       <Pages
         before={compared ? { n: 1, pdf } : undefined}
         current={{ n: 2, pdf }}
@@ -419,6 +433,51 @@ test.each([
   await scrollTo(from);
   await stacked({ compared: false });
   expect(desk()?.scrollTop).toBe(to);
+});
+
+test.each([
+  ["this version's first page", 300, 0],
+  ["the version before's second", 600, 300],
+  ["this version's second", 900, 300],
+])(
+  "with %s right under the head, Compare turned off leaves that page there",
+  async (_, from, to) => {
+    laidOut(80);
+    await stacked({ head: 80 });
+    await scrollTo(from);
+    await stacked({ compared: false, head: 80 });
+    expect(desk()?.scrollTop).toBe(to);
+  },
+);
+
+test("with a page right under the head, Compare turned on leaves it there", async () => {
+  laidOut(80);
+  await stacked({ compared: false, head: 80 });
+  await scrollTo(300);
+  await stacked({ head: 80 });
+  expect(desk()?.scrollTop).toBe(900);
+});
+
+test("compared with a longer version, the bar counts no page past the last of the one shown", async () => {
+  laidOut();
+  vi.mocked(loadPdf).mockImplementation(
+    async (url) => ({ numPages: url.at(-5) === "1" ? 4 : 3 }) as never,
+  );
+  vi.mocked(pageSizes).mockImplementation(async (pdf) =>
+    Array(pdf.numPages).fill({ width: 600, height: 600 }),
+  );
+  await inHand(
+    (client) => (
+      <EndPageContext.Provider value={end}>
+        <DocumentPlace client={client} params={{ id: "d1", compare: true }} />
+      </EndPageContext.Provider>
+    ),
+    [],
+    libraryOf([], 2),
+  );
+  expect(host.querySelectorAll(".pdf-page")).toHaveLength(7);
+  await scrollTo(6 * 360 + 10);
+  expect(document.querySelector(".pdf-hand-count")?.textContent).toBe("3 of 3");
 });
 
 test("compared, a page of the version before counts as the page it is over", async () => {

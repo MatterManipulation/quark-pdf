@@ -196,7 +196,7 @@ export function HandDocument({
           <WindowDock label="Document" lead={handOver}>
             <span className="pdf-hand-count">
               {doc.handoff && `${HANDOFF_WORD[handoffState(doc.handoff)]} · `}
-              {page && pages ? `${page} of ${pages}` : ""}
+              {page && pages ? `${Math.min(page, pages)} of ${pages}` : ""}
             </span>
             <MarkButton tool="text" label="Select text" now={tool} onTool={onTool}>
               <SelectTextIcon />
