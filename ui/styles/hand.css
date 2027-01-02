@@ -105,6 +105,24 @@
 [data-hand] :scope .pdf-page[data-changed]::before {
   left: 0;
 }
+/* A finger across is Matter's, for Back: the browser would take it for a scroll first. Pages that fit
+   the width need none across; closer ones do, and only their edge is kept for it (`PageEdge`), as
+   wide as Matter takes a finger for Back (`EDGE` in its edge-drag.ts), which it tells no quark. */
+[data-hand] :scope .pdf-desk:not([data-zoomed]) {
+  touch-action: pan-y;
+}
+.pdf-edge {
+  position: absolute;
+  inset: 0 auto 0 0;
+  /* Over the page marked or selected on too, which is raised (`data-active`). */
+  z-index: 5;
+  width: 24px;
+  touch-action: none;
+  user-select: none;
+}
+.pdf-desk:not([data-zoomed][data-tool="text"]) + .pdf-edge {
+  pointer-events: none;
+}
 /* A box is drawn by one finger; two still move the pages. */
 [data-hand] :scope .pdf-marks[data-drawing] {
   touch-action: none;

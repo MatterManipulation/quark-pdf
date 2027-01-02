@@ -11,7 +11,6 @@ import { pdfService } from "../src/service.js";
 import { DocumentPlace } from "../ui/DocumentView.js";
 import { EndPageContext, HandLayout } from "../ui/hand/HandLayout.js";
 import { NoteDock } from "../ui/hand/NoteDock.js";
-import { pinchedTo, usePinch } from "../ui/hand/pinch.js";
 import { usePageRead } from "../ui/hand/reading.js";
 import { LibraryPlace } from "../ui/LibraryView.js";
 import { Pages } from "../ui/Pages.js";
@@ -699,47 +698,20 @@ test("a new version's cover is read once the document open over the library is l
   vi.mocked(thumbnail).mockImplementation(() => new Promise(() => undefined));
 });
 
-test("a pinch stops at the width fitted and at five times it", () => {
-  expect(pinchedTo(0.6, 2, 0.6)).toBe(1.2);
-  expect(pinchedTo(0.6, 20, 0.6)).toBe(3);
-  expect(pinchedTo(1.2, 0.2, 0.6)).toBe("fit");
-  expect(pinchedTo(0.6, 1.01, 0.6)).toBe("fit");
-});
-
-test("the pages follow two fingers as a picture, and are laid out once they lift", async () => {
-  const zoomed: (number | "fit")[] = [];
-  function Desk() {
-    const ref = useRef<HTMLDivElement>(null);
-    usePinch(ref, true, { scale: 1, fit: 1, zoom: (to) => zoomed.push(to) });
-    return (
-      <div ref={ref}>
-        <div className="pdf-pages">
-          <div className="pdf-page" />
-        </div>
-      </div>
-    );
-  }
-  await act(async () => root.render(<Desk />));
-  const scroller = host.firstElementChild;
-  const pages = host.querySelector<HTMLElement>(".pdf-pages");
-  const fingers = (type: string, apart: number, count = 2) =>
-    act(async () => {
-      const touches = [
-        { clientX: 100 - apart / 2, clientY: 100 },
-        { clientX: 100 + apart / 2, clientY: 100 },
-      ].slice(0, count);
-      scroller?.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), { touches }));
-    });
-  await fingers("touchstart", 50);
-  await fingers("touchmove", 100);
-  expect(pages?.style.transform).toBe("translate(-100px, -100px) scale(2)");
-  expect(zoomed).toEqual([]);
-  await fingers("touchend", 0, 1);
-  expect(zoomed).toEqual([2]);
-  // Fitted, there is nothing smaller to see: the pages stay as wide as the screen.
-  await fingers("touchstart", 100);
-  await fingers("touchmove", 40);
-  expect(pages?.style.transform).toMatch(/ scale\(1\)$/);
+test("closer, the left edge is a strip beside the pages, there all along", async () => {
+  const { frame } = await inHand(documentPlace);
+  const edge = host.querySelector(".pdf-edge");
+  // Matter's Back passes by a finger on what was scrolled across, as the pages then are.
+  expect(edge?.parentElement).toBe(desk()?.parentElement);
+  expect(desk()?.dataset.zoomed).toBeUndefined();
+  const closer = () =>
+    (frame.actions().more ?? [])
+      .flat()
+      .find((item) => "label" in item && item.label === "Zoom in") as { onSelect(): void };
+  await act(async () => closer().onSelect());
+  expect(desk()?.dataset.zoomed).toBe("true");
+  // Come as a finger is down, it would be something new to press, which an iPhone takes for a hover.
+  expect(host.querySelector(".pdf-edge")).toBe(edge);
 });
 
 test("the page read is the first at the top and the last at the end, with every page in sight", async () => {

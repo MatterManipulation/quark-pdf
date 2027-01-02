@@ -7,6 +7,7 @@
 - On a phone a document's comments are the page beside it: tap one to go to its place, or reply, resolve or delete it under its words. A comment on the whole version is written in the bar there.
 - What you type on a phone isn't lost: a comment you leave with Back stays on its page, with the bar to go on with it, until you send it or press Cancel. A comment on the whole version stays about the version you began it on.
 - On a phone a new version opens at the place you were reading.
+- On a phone a swipe from the left edge leaves a long PDF too, also on a page you came closer to.
 - On an Android phone whose font size isn't the usual one, holding a word on a page marks that word, not one beside it.
 - The library on a phone is a row for each PDF with a small cover, and Open a PDF in the bar. Hold a row for its menu.
 

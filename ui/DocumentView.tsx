@@ -31,6 +31,7 @@ import { pdfService } from "../src/service.js";
 import { usePdfDrop } from "./dropping.js";
 import { begunAt, commentKey } from "./hand/drafts.js";
 import { HandDocument } from "./hand/HandDocument.js";
+import { PageEdge } from "./hand/PageEdge.js";
 import { usePinch } from "./hand/pinch.js";
 import { usePageRead } from "./hand/reading.js";
 import { usePdf, useWidth } from "./hooks.js";
@@ -429,6 +430,7 @@ function Workspace({
       ref={desk}
       className="pdf-desk"
       data-tool={tool}
+      data-zoomed={zoom !== "fit" || undefined}
       {...(hand
         ? {
             onPointerDown: () => {
@@ -546,6 +548,7 @@ function Workspace({
         <div className="pdf-doc">
           {said}
           {pages}
+          <PageEdge desk={desk} />
         </div>
         {asksRemoval && (
           <RemoveModal

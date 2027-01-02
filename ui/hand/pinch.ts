@@ -35,7 +35,8 @@ export const pinchedTo = (scale: number, by: number, fit: number): number | "fit
 /** Two fingers on `desk` move and zoom its pages: the drawing there follows
  * them, and once they lift, the pages are drawn sharp at that size with the
  * same place under them. Nothing is laid out or drawn while they move, which
- * is what it answers. */
+ * is what it answers. They are heard on what holds `desk`, as one may be on
+ * the edge beside it (`PageEdge`), and are no finger of Matter's Back. */
 export function usePinch(
   desk: RefObject<HTMLElement | null>,
   enabled: boolean,
@@ -75,7 +76,10 @@ export function usePinch(
 
   useEffect(() => {
     const scroller = desk.current;
-    if (!scroller || !enabled) return;
+    const holder = scroller?.parentElement;
+    if (!scroller || !holder || !enabled) return;
+    /** Two fingers have been down, and not all are up. */
+    let pinched = false;
     let from: { apart: number; at: Spot; scroll: Spot; under: Under } | undefined;
     let now = { by: 1, at: { x: 0, y: 0 } };
     const read = ({ touches }: TouchEvent) => {
@@ -91,10 +95,12 @@ export function usePinch(
       };
     };
     const start = (event: TouchEvent) => {
+      if (event.touches.length === 1) pinched = false;
       const two = event.touches.length === 2 ? read(event) : undefined;
       if (!two) return;
       // Two fingers are never the page's own scroll or zoom.
       event.preventDefault();
+      pinched = true;
       const under = pageUnder(scroller, two.at);
       if (!under) return;
       from = { ...two, under, scroll: { x: scroller.scrollLeft, y: scroller.scrollTop } };
@@ -119,15 +125,21 @@ export function usePinch(
       from = undefined;
       ended(now.by, under, now.at);
     };
-    scroller.addEventListener("touchstart", start, { passive: false });
-    scroller.addEventListener("touchmove", move, { passive: false });
-    scroller.addEventListener("touchend", end);
-    scroller.addEventListener("touchcancel", end);
+    // Matter follows the first finger from the edge, and hears it on the document.
+    const keep = (event: PointerEvent) => {
+      if (pinched) event.stopPropagation();
+    };
+    holder.addEventListener("touchstart", start, { passive: false });
+    holder.addEventListener("touchmove", move, { passive: false });
+    holder.addEventListener("touchend", end);
+    holder.addEventListener("touchcancel", end);
+    holder.addEventListener("pointermove", keep);
     return () => {
-      scroller.removeEventListener("touchstart", start);
-      scroller.removeEventListener("touchmove", move);
-      scroller.removeEventListener("touchend", end);
-      scroller.removeEventListener("touchcancel", end);
+      holder.removeEventListener("touchstart", start);
+      holder.removeEventListener("touchmove", move);
+      holder.removeEventListener("touchend", end);
+      holder.removeEventListener("touchcancel", end);
+      holder.removeEventListener("pointermove", keep);
     };
   }, [desk, enabled]);
   return pinching;
